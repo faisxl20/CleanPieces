@@ -1,12 +1,19 @@
-// Sistema robusto de guardado local versionado para CleanPieces 2.0.
-// Compatible con navegadores modernos, GitHub Pages y pruebas en Node.js.
+// Sistema robusto de guardado local versionado e INDEPENDIENTE por plataforma (PC vs Móvil).
+// Conserva intacta la clave original de PC ('cleanpieces_save_v2') y usa una clave separada para móvil
+// ('cleanpieces_save_mobile_v2') para que nunca se sobrescriban aunque se usen en el mismo navegador.
 
 import { ROOMS, TOOLS, CHAR_UPGRADES, ROBOTS, MACHINERY } from './data.js';
 
-export const SAVE_KEY = 'cleanpieces_save_v2';
+export const SAVE_KEY_PC = 'cleanpieces_save_v2';
+export const SAVE_KEY_MOBILE = 'cleanpieces_save_mobile_v2';
+export const SAVE_KEY = SAVE_KEY_PC; // Compatibilidad retroactiva
 export const SAVE_VERSION = 2;
 
-export function createDefaultState() {
+export function getSaveKeyForPlatform(platform = 'pc') {
+  return platform === 'mobile' ? SAVE_KEY_MOBILE : SAVE_KEY_PC;
+}
+
+export function createDefaultState(platform = 'pc') {
   const charUpgrades = {};
   for (const u of CHAR_UPGRADES) charUpgrades[u.id] = 0;
 
@@ -20,9 +27,10 @@ export function createDefaultState() {
 
   return {
     version: SAVE_VERSION,
+    platform: platform === 'mobile' ? 'mobile' : 'pc',
     roomIndex: 0,
     maxRoomUnlocked: 0,
-    roomProgress: {}, // { [roomId]: { cleaned: number, total: number, completed: boolean } }
+    roomProgress: {},
     money: 0,
     totalMoneyEarned: 0,
     carried: 0,
@@ -37,7 +45,7 @@ export function createDefaultState() {
     pityCounters: { silver: 0, gold: 0, rainbow: 0 },
     feverTimer: 0,
     activeFigure: null,
-    completedFigures: {}, // { [figureId]: count }
+    completedFigures: {},
     figuresCompleted: 0,
     totalBricksCleaned: 0,
     robotBricksCleaned: 0,
@@ -62,20 +70,26 @@ export function createDefaultState() {
     settings: {
       sensitivity: 1.0,
       sound: true,
-      quality: 'high', // 'high' | 'medium' | 'low'
+      volume: 1.0,
+      quality: platform === 'mobile' ? 'auto' : 'high', // 'auto' | 'high' | 'medium' | 'low'
+      vibration: true,
+      joystickSize: 1.0,
+      buttonSize: 1.0,
+      controlsOpacity: 0.85,
     },
     playTimeSeconds: 0,
     lastSavedAt: Date.now(),
   };
 }
 
-export function validateAndMigrateState(raw) {
-  const base = createDefaultState();
+export function validateAndMigrateState(raw, platform = 'pc') {
+  const base = createDefaultState(platform);
   if (!raw || typeof raw !== 'object') return base;
 
   const safeNum = (v, fallback = 0, min = 0) =>
     typeof v === 'number' && Number.isFinite(v) ? Math.max(min, v) : fallback;
 
+  base.platform = platform === 'mobile' ? 'mobile' : 'pc';
   base.roomIndex = Math.min(ROOMS.length - 1, Math.max(0, Math.floor(safeNum(raw.roomIndex, 0))));
   base.maxRoomUnlocked = Math.min(ROOMS.length - 1, Math.max(base.roomIndex, Math.floor(safeNum(raw.maxRoomUnlocked, base.roomIndex))));
   base.money = safeNum(raw.money, 0);
@@ -188,7 +202,7 @@ export function validateAndMigrateState(raw) {
     base.missions.completedMain = raw.missions.completedMain && typeof raw.missions.completedMain === 'object' ? { ...raw.missions.completedMain } : {};
     base.missions.completedSecondary = raw.missions.completedSecondary && typeof raw.missions.completedSecondary === 'object' ? { ...raw.missions.completedSecondary } : {};
     base.missions.challengesCompleted = Math.floor(safeNum(raw.missions.challengesCompleted, 0));
-    base.missions.activeChallenge = null; // Los desafíos con temporizador no se reanudan a medias tras recargar
+    base.missions.activeChallenge = null;
   }
 
   if (raw.prestige && typeof raw.prestige === 'object') {
@@ -199,7 +213,14 @@ export function validateAndMigrateState(raw) {
   if (raw.settings && typeof raw.settings === 'object') {
     base.settings.sensitivity = Math.min(2.2, Math.max(0.4, safeNum(raw.settings.sensitivity, 1.0, 0.4)));
     base.settings.sound = raw.settings.sound !== false;
-    base.settings.quality = ['high', 'medium', 'low'].includes(raw.settings.quality) ? raw.settings.quality : 'high';
+    base.settings.volume = Math.min(1.0, Math.max(0, safeNum(raw.settings.volume, 1.0, 0)));
+    base.settings.quality = ['auto', 'high', 'medium', 'low'].includes(raw.settings.quality)
+      ? raw.settings.quality
+      : (platform === 'mobile' ? 'auto' : 'high');
+    base.settings.vibration = raw.settings.vibration !== false;
+    base.settings.joystickSize = Math.min(1.4, Math.max(0.75, safeNum(raw.settings.joystickSize, 1.0, 0.75)));
+    base.settings.buttonSize = Math.min(1.35, Math.max(0.8, safeNum(raw.settings.buttonSize, 1.0, 0.8)));
+    base.settings.controlsOpacity = Math.min(1.0, Math.max(0.35, safeNum(raw.settings.controlsOpacity, 0.85, 0.35)));
   }
 
   base.playTimeSeconds = safeNum(raw.playTimeSeconds, 0);
@@ -208,34 +229,37 @@ export function validateAndMigrateState(raw) {
   return base;
 }
 
-export function saveGame(state, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function saveGame(state, storage = typeof localStorage !== 'undefined' ? localStorage : null, platform = null) {
   if (!storage) return false;
+  const plat = platform || (state && state.platform) || 'pc';
+  const key = getSaveKeyForPlatform(plat);
   try {
-    const payload = { ...state, version: SAVE_VERSION, lastSavedAt: Date.now() };
-    storage.setItem(SAVE_KEY, JSON.stringify(payload));
+    const payload = { ...state, platform: plat, version: SAVE_VERSION, lastSavedAt: Date.now() };
+    storage.setItem(key, JSON.stringify(payload));
     return true;
   } catch {
     return false;
   }
 }
 
-export function loadGame(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadGame(storage = typeof localStorage !== 'undefined' ? localStorage : null, platform = 'pc') {
   if (!storage) return null;
+  const key = getSaveKeyForPlatform(platform);
   try {
-    const str = storage.getItem(SAVE_KEY);
+    const str = storage.getItem(key);
     if (!str) return null;
     const parsed = JSON.parse(str);
-    return validateAndMigrateState(parsed);
+    return validateAndMigrateState(parsed, platform);
   } catch {
-    // Recuperación limpia ante datos corruptos
     return null;
   }
 }
 
-export function hasSavedGame(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function hasSavedGame(storage = typeof localStorage !== 'undefined' ? localStorage : null, platform = 'pc') {
   if (!storage) return false;
+  const key = getSaveKeyForPlatform(platform);
   try {
-    const str = storage.getItem(SAVE_KEY);
+    const str = storage.getItem(key);
     if (!str) return false;
     const parsed = JSON.parse(str);
     return Boolean(parsed && typeof parsed === 'object');
@@ -244,10 +268,11 @@ export function hasSavedGame(storage = typeof localStorage !== 'undefined' ? loc
   }
 }
 
-export function clearSave(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function clearSave(storage = typeof localStorage !== 'undefined' ? localStorage : null, platform = 'pc') {
   if (!storage) return;
+  const key = getSaveKeyForPlatform(platform);
   try {
-    storage.removeItem(SAVE_KEY);
+    storage.removeItem(key);
   } catch {
     // ignore
   }
@@ -258,10 +283,10 @@ export function exportSaveString(state) {
   return JSON.stringify(payload, null, 2);
 }
 
-export function importSaveString(jsonStr) {
+export function importSaveString(jsonStr, platform = 'pc') {
   const parsed = JSON.parse(jsonStr);
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Formato de guardado inválido.');
   }
-  return validateAndMigrateState(parsed);
+  return validateAndMigrateState(parsed, platform);
 }

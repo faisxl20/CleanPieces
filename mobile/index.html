@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>CleanPieces 2.0 — Mobile</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="../mobile.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body data-platform="mobile" class="mobile-mode">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- AVISO DE ORIENTACIÓN VERTICAL -->
+  <div id="rotate-overlay" class="rotate-overlay">
+    <div class="manual-cover rotate-card">
+      <div class="rotate-icon" aria-hidden="true">📱↻</div>
+      <h2>Gira tu dispositivo para jugar a CleanPieces</h2>
+      <p>CleanPieces Mobile está diseñado para pantalla horizontal con controles táctiles multitouch.</p>
+    </div>
+  </div>
+
+  <!-- HUD COMPACTO MÓVIL -->
+  <div id="hud" class="hud hidden mobile-hud">
+    <div class="hud-top">
+      <div class="hud-top-left">
+        <div class="sheet-card room-badge">
+          <div class="room-badge-head">
+            <span class="step-tag" id="hud-room-step">ZONA 01</span>
+            <span class="room-name" id="hud-room-name">Habitación</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="hud-room-bar"></div>
+          </div>
+          <div class="room-badge-foot">
+            <span id="hud-room-count">0 / 4.800</span>
+            <strong id="hud-room-pct">0%</strong>
+          </div>
+        </div>
+
+        <div class="sheet-card mission-mini" id="hud-mission-mini">
+          <div class="mission-mini-head">
+            <span class="mini-tag blue" id="hud-mission-tag">MISIÓN</span>
+            <strong id="hud-mission-title">Primeros ladrillos</strong>
+            <span class="mission-mini-pct" id="hud-mission-prog">0/60</span>
+          </div>
+          <div class="mission-mini-sub" id="hud-mission-sub">Recoge 60 piezas del suelo y véndelas.</div>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="sheet-card fever-pill hidden" id="hud-fever-pill">
+          <span>FIEBRE ×1.25</span>
+          <strong id="hud-fever-time">12s</strong>
+        </div>
+        <div class="sheet-card special-pill" id="hud-special-pill">
+          <span class="sp-chip silver" id="hud-sp-silver">● 0</span>
+          <span class="sp-chip gold" id="hud-sp-gold">● 0</span>
+          <span class="sp-chip rainbow" id="hud-sp-rainbow">● 0</span>
+        </div>
+        <div class="sheet-card blessing-pill hidden" id="hud-blessing-pill">
+          <span class="blessing-dot"></span>
+          <span id="hud-blessing-name"></span>
+        </div>
+        <div class="sheet-card money-badge">
+          <span id="hud-money">$0</span>
+        </div>
+        <!-- Botones táctiles de menús -->
+        <div class="mobile-menu-bar">
+          <button type="button" class="m-top-btn" id="btn-m-shop" aria-label="Tienda">🛒</button>
+          <button type="button" class="m-top-btn" id="btn-m-missions" aria-label="Misiones">📋</button>
+          <button type="button" class="m-top-btn" id="btn-m-collections" aria-label="Colecciones">🏆</button>
+          <button type="button" class="m-top-btn" id="btn-m-pause" aria-label="Pausa y ajustes">⚙️</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Retícula e indicador contextual -->
+    <div class="crosshair-wrap">
+      <div class="crosshair" id="crosshair"></div>
+      <div class="assembly-meter hidden" id="assembly-meter">
+        <div class="assembly-meter-label">
+          <span id="assembly-meter-name">Montando...</span>
+          <span id="assembly-meter-pct">0%</span>
+        </div>
+        <div class="progress-track thin">
+          <div class="progress-fill green" id="assembly-meter-bar"></div>
+        </div>
+      </div>
+      <div class="interact-prompt hidden" id="interact-prompt">
+        <kbd id="interact-key">Tocar</kbd>
+        <span id="interact-text">Interactuar</span>
+      </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack"></div>
+    <div class="special-toast-stack" id="special-toast-stack"></div>
+
+    <!-- Barra inferior compacta (centro: carga + barra rápida de herramientas + mini figura) -->
+    <div class="hud-bottom mobile-hud-bottom">
+      <div class="sheet-card tool-dock">
+        <div class="tool-dock-info">
+          <div class="tool-icon-box" id="hud-tool-icon"></div>
+          <div>
+            <div class="tool-dock-name" id="hud-tool-name">Mano</div>
+            <div class="tool-dock-sub" id="hud-tool-sub">Carga</div>
+          </div>
+          <div class="tool-dock-qty">
+            <span id="hud-carried">0</span><small id="hud-cap">/ 20</small>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill yellow" id="hud-cap-bar"></div>
+        </div>
+      </div>
+
+      <div class="sheet-card figure-mini hidden" id="hud-figure-mini">
+        <div class="figure-mini-head">
+          <span class="mini-tag">MESA</span>
+          <strong id="hud-figure-name">Patito</strong>
+        </div>
+        <div class="progress-track thin">
+          <div class="progress-fill green" id="hud-figure-bar"></div>
+        </div>
+        <div class="figure-mini-foot">
+          <span id="hud-figure-count">0 / 500</span>
+          <span id="hud-figure-value">+$1.250</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLES TÁCTILES MULTITOUCH -->
+  <div id="mobile-controls" class="mobile-controls hidden">
+    <!-- Zona izquierda: Joystick analógico -->
+    <div id="joy-zone" class="joy-zone">
+      <div id="joy-base" class="joy-base">
+        <div id="joy-knob" class="joy-knob"></div>
+      </div>
+    </div>
+
+    <!-- Zona derecha: Cámara táctil -->
+    <div id="look-zone" class="look-zone"></div>
+
+    <!-- Barra rápida de herramientas táctil -->
+    <div id="mobile-tool-bar" class="mobile-tool-bar"></div>
+
+    <!-- Botones de acción derecha -->
+    <div class="mobile-action-pad">
+      <button type="button" id="btn-mobile-interact" class="m-action-btn interact hidden">
+        <span id="btn-mobile-interact-label">Usar</span>
+      </button>
+      <button type="button" id="btn-mobile-collect" class="m-action-btn collect">
+        <span>RECOGER</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- PANTALLA DE TÍTULO MÓVIL -->
+  <div id="screen-title" class="overlay title-overlay">
+    <div class="manual-cover mobile-cover">
+      <div class="cover-header">
+        <span class="cover-code">SET Nº 404-CP2 · MOBILE</span>
+        <span class="cover-age">8 ZONAS · 24 FIGURAS · TÁCTIL</span>
+      </div>
+      <div class="cover-brand">
+        <div class="logo-brick" aria-hidden="true">
+          <span class="stud"></span><span class="stud"></span><span class="stud"></span><span class="stud"></span>
+        </div>
+        <h1>Clean<span>Pieces</span></h1>
+        <p class="cover-tagline">La campaña completa de 8 zonas, robots, maquinaria y 24 figuras adaptada con controles táctiles multitouch.</p>
+      </div>
+      <div class="cover-actions">
+        <button id="btn-continue" class="btn green lg hidden">Continuar partida</button>
+        <button id="btn-play" class="btn primary lg">Nueva partida</button>
+        <button id="btn-switch-platform" class="btn ghost sm">Versión PC</button>
+      </div>
+      <div class="cover-footer">
+        <span><b>Joystick izq.</b> moverse · <b>Deslizar der.</b> mirar · <b>Botón Recoger</b> mantener · <b>Guardado independiente móvil</b></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALES COMPARTIDOS -->
+  <div id="modal-shop" class="overlay modal-overlay hidden">
+    <div class="manual-sheet shop-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag" id="shop-badge">TIENDA</span>
+          <h2 id="shop-title">Catálogo</h2>
+        </div>
+        <div class="sheet-header-right">
+          <div class="money-pill" id="shop-money">$0</div>
+          <button class="btn ghost sm" id="btn-close-shop">Cerrar</button>
+        </div>
+      </div>
+      <p class="shop-notice hidden" id="shop-quick-notice">
+        Catálogo rápido de bolsillo. Acércate al mostrador físico de la sala para herramientas avanzadas, robots, maquinaria y viaje entre zonas.
+      </p>
+      <div class="shop-tabs" id="shop-tabs">
+        <button class="tab-btn active" data-tab="tools">Herramientas</button>
+        <button class="tab-btn" data-tab="tool-upgrades">Mejoras</button>
+        <button class="tab-btn" data-tab="character">Personaje</button>
+        <button class="tab-btn" data-tab="robots">Robots</button>
+        <button class="tab-btn" data-tab="machinery">Maquinaria</button>
+        <button class="tab-btn" data-tab="zones">Zonas</button>
+      </div>
+      <div class="shop-body" id="shop-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-missions" class="overlay modal-overlay hidden">
+    <div class="manual-sheet missions-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">GUÍA DE OPERACIONES</span>
+          <h2>Misiones y Desafíos</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-missions">Cerrar</button>
+      </div>
+      <div class="shop-tabs" id="missions-tabs">
+        <button class="tab-btn active" data-mtab="main">Principales</button>
+        <button class="tab-btn" data-mtab="secondary">Secundarias</button>
+        <button class="tab-btn" data-mtab="challenges">Desafíos</button>
+      </div>
+      <div class="shop-body" id="missions-body"></div>
+    </div>
+  </div>
+
+  <div id="modal-collections" class="overlay modal-overlay hidden">
+    <div class="manual-sheet collections-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">VITRINA 3D</span>
+          <h2>Colecciones de Figuras</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-collections">Cerrar</button>
+      </div>
+      <div class="collections-layout">
+        <div class="collections-list" id="collections-list"></div>
+        <div class="viewer-panel">
+          <div class="viewer-head">
+            <strong id="viewer-fig-name">Selecciona una figura</strong>
+            <span id="viewer-fig-sub">Arrastra para rotar</span>
+          </div>
+          <canvas id="collection-viewer-canvas" width="320" height="220"></canvas>
+          <p class="viewer-desc" id="viewer-fig-desc">Completa figuras en la Mesa de Montaje para desbloquear su modelo 3D y conseguir bonos permanentes.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-prestige" class="overlay modal-overlay hidden">
+    <div class="manual-sheet pause-sheet">
+      <div class="sheet-header gold-header">
+        <div>
+          <span class="step-tag gold">PRESTIGIO VOLUNTARIO</span>
+          <h2>Reconstrucción Industrial</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-prestige">Cerrar</button>
+      </div>
+      <div class="prestige-body" id="prestige-body"></div>
+      <div class="pause-actions">
+        <button id="btn-confirm-prestige" class="btn primary">Reconstruir planta</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-figure" class="overlay modal-overlay hidden">
+    <div class="manual-sheet figure-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">MESA DE MONTAJE</span>
+          <h2>Elige un plano</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-figure">Cancelar</button>
+      </div>
+      <p class="sheet-intro">Lleva piezas a la mesa y mantén pulsado el botón <strong>Montar</strong>. Pago de <strong id="figure-mult-label">×2.5</strong>.</p>
+      <div class="figure-grid" id="figure-grid"></div>
+    </div>
+  </div>
+
+  <div id="modal-blessing" class="overlay modal-overlay hidden">
+    <div class="manual-sheet blessing-sheet">
+      <div class="sheet-header gold-header">
+        <div>
+          <span class="step-tag gold">OBJETO ÚNICO</span>
+          <h2>Minifigura Dorada</h2>
+        </div>
+      </div>
+      <p class="sheet-intro">Elige <strong>una sola mejora</strong> permanente:</p>
+      <div class="blessing-grid" id="blessing-grid"></div>
+    </div>
+  </div>
+
+  <!-- PAUSA Y CONFIGURACIÓN MÓVIL COMPLETA -->
+  <div id="modal-pause" class="overlay modal-overlay hidden">
+    <div class="manual-sheet pause-sheet mobile-settings-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">PAUSA · AJUSTES MÓVIL</span>
+          <h2>CleanPieces Mobile</h2>
+        </div>
+      </div>
+      <div class="pause-controls scrollable-controls">
+        <label class="setting-row">
+          <span>Sensibilidad de cámara</span>
+          <input type="range" id="opt-sens" min="0.4" max="2.2" step="0.1" value="1.0" />
+        </label>
+        <label class="setting-row">
+          <span>Tamaño del joystick</span>
+          <input type="range" id="opt-joy-size" min="0.75" max="1.4" step="0.05" value="1.0" />
+        </label>
+        <label class="setting-row">
+          <span>Tamaño de botones</span>
+          <input type="range" id="opt-btn-size" min="0.8" max="1.35" step="0.05" value="1.0" />
+        </label>
+        <label class="setting-row">
+          <span>Opacidad de controles</span>
+          <input type="range" id="opt-ctrl-opacity" min="0.35" max="1.0" step="0.05" value="0.85" />
+        </label>
+        <label class="setting-row">
+          <span>Calidad gráfica</span>
+          <select id="opt-quality" class="select-input">
+            <option value="auto" selected>Automática (recomend.)</option>
+            <option value="low">Bajo (máx. batería/FPS)</option>
+            <option value="medium">Medio</option>
+            <option value="high">Alto</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span>Volumen</span>
+          <input type="range" id="opt-volume" min="0" max="1" step="0.05" value="1.0" />
+        </label>
+        <label class="setting-row">
+          <span>Sonido activado</span>
+          <input type="checkbox" id="opt-sound" checked />
+        </label>
+        <label class="setting-row">
+          <span>Vibración táctil</span>
+          <input type="checkbox" id="opt-vibration" checked />
+        </label>
+        <div class="save-io-row">
+          <button id="btn-export-save" class="btn secondary sm">Exportar</button>
+          <button id="btn-import-save" class="btn secondary sm">Importar</button>
+          <button id="btn-open-prestige" class="btn primary sm hidden">Prestigio</button>
+          <button id="btn-switch-platform-pause" class="btn ghost sm">Versión PC</button>
+        </div>
+      </div>
+      <div class="pause-actions">
+        <button id="btn-open-admin" class="btn ghost sm" style="margin-right:auto">Admin</button>
+        <button id="btn-resume" class="btn primary">Continuar</button>
+        <button id="btn-restart-pause" class="btn secondary">Reiniciar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-admin" class="overlay modal-overlay hidden">
+    <div class="manual-sheet admin-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">PRUEBAS</span>
+          <h2>Panel Admin</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-admin">Cerrar</button>
+      </div>
+      <div class="admin-body scrollable-controls">
+        <div class="admin-section">
+          <div class="shop-group-title">Ir a una zona (1–8)</div>
+          <div class="admin-grid rooms" id="admin-rooms-grid"></div>
+        </div>
+        <div class="admin-section">
+          <div class="shop-group-title">Recursos y equipo</div>
+          <div class="admin-grid">
+            <button class="btn primary sm" id="adm-money-25k">+$25k</button>
+            <button class="btn primary sm" id="adm-money-500k">+$500k</button>
+            <button class="btn primary sm" id="adm-money-5m">+$5M</button>
+            <button class="btn blue sm" id="adm-unlock-tools">7 Herram.</button>
+            <button class="btn green sm" id="adm-add-special">+20 Espec.</button>
+            <button class="btn blue sm" id="adm-spawn-auto">Robots+Máq</button>
+          </div>
+        </div>
+        <div class="admin-section">
+          <div class="shop-group-title">Acciones</div>
+          <div class="admin-grid">
+            <button class="btn green sm" id="adm-open-door">Abrir puerta</button>
+            <button class="btn secondary sm" id="adm-clear-room">Limpiar 100%</button>
+            <button class="btn secondary sm" id="adm-blessing">Dorada</button>
+            <button class="btn secondary sm" id="adm-prestige">Prestigio</button>
+            <button class="btn secondary sm" id="adm-complete-figs">+5 figs</button>
+            <button class="btn ghost sm" id="adm-clear-save">Borrar save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-victory" class="overlay modal-overlay hidden">
+    <div class="manual-sheet victory-sheet">
+      <div class="sheet-header gold-header">
+        <div>
+          <span class="step-tag gold">CAMPAÑA COMPLETADA</span>
+          <h2>Ciudad LEGO Impecable</h2>
+        </div>
+      </div>
+      <p class="sheet-intro">Has limpiado las ocho zonas completas en CleanPieces Mobile.</p>
+      <div class="stats-grid" id="victory-stats"></div>
+      <div class="victory-actions">
+        <button id="btn-keep-playing" class="btn blue">Seguir jugando</button>
+        <button id="btn-new-run" class="btn primary">Nueva partida</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="step-fade" class="step-fade"></div>
+
+  <script type="module" src="../js/game.js"></script>
+</body>
+</html>

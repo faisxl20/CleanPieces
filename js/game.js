@@ -46,34 +46,42 @@ import {
 import { getCollectionSummary, FigureViewer3D } from './collections.js';
 import { AutomationSystem } from './automation.js';
 import { SpecialRewardNotifier } from './notifications.js';
+import { MobileControls } from './mobile-controls.js';
+import { getActivePlatform, setSavedPlatformPref } from './platform.js';
 import { World } from './world.js';
 
 class SoundFX {
   constructor() {
     this.ctx = null;
     this.enabled = true;
+    this.volume = 1.0;
+  }
+
+  unlock() {
+    this._ensure();
   }
 
   _ensure() {
-    if (!this.enabled) return null;
+    if (!this.enabled || this.volume <= 0.001) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
   tone(freq, dur, type = 'triangle', gainVal = 0.09, slideTo = null) {
     const ctx = this._ensure();
     if (!ctx) return;
+    const vol = Math.max(0.001, gainVal * this.volume);
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-    g.gain.setValueAtTime(gainVal, now);
+    g.gain.setValueAtTime(vol, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(g);
     g.connect(ctx.destination);
@@ -134,8 +142,10 @@ const TOOL_ICONS = {
 
 class LegoCleanGame {
   constructor() {
+    this.platform = getActivePlatform();
+    this.isMobile = this.platform === 'mobile';
     this.canvas = document.getElementById('game-canvas');
-    this.world = new World(this.canvas);
+    this.world = new World(this.canvas, { isMobile: this.isMobile });
     this.automation = new AutomationSystem(this.world);
     this.sfx = new SoundFX();
     this.viewer3D = null;
@@ -233,10 +243,24 @@ class LegoCleanGame {
     this.nearestStation = null;
     this.steppingRoom = false;
 
-    this.state = createDefaultState();
+    this.state = createDefaultState(this.platform);
+    this.mobileControls = this.isMobile
+      ? new MobileControls({
+          onLookDelta: (dx, dy) => {
+            if (this.mode === 'playing') {
+              this.world.rotateLook(dx, dy, this.state.settings.sensitivity);
+            }
+          },
+          onInteractTap: () => {
+            if (this.mode === 'playing') this._handleInteractTap();
+          },
+          canVibrate: () => Boolean(this.state.settings.vibration),
+        })
+      : null;
+
     this._bindEvents();
 
-    if (hasSavedGame()) {
+    if (hasSavedGame(localStorage, this.platform)) {
       this.el.btnContinue.classList.remove('hidden');
     }
 
@@ -246,11 +270,30 @@ class LegoCleanGame {
   }
 
   _applySettings() {
-    document.getElementById('opt-sens').value = String(this.state.settings.sensitivity);
-    document.getElementById('opt-sound').checked = this.state.settings.sound;
-    document.getElementById('opt-quality').value = this.state.settings.quality;
-    this.sfx.enabled = this.state.settings.sound;
-    this.world.setQuality(this.state.settings.quality);
+    const s = this.state.settings;
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = String(val); };
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = Boolean(val); };
+
+    setVal('opt-sens', s.sensitivity);
+    setChk('opt-sound', s.sound);
+    setVal('opt-quality', s.quality);
+    setVal('opt-volume', s.volume ?? 1.0);
+    setChk('opt-vibration', s.vibration !== false);
+    setVal('opt-joy-size', s.joystickSize ?? 1.0);
+    setVal('opt-btn-size', s.buttonSize ?? 1.0);
+    setVal('opt-ctrl-opacity', s.controlsOpacity ?? 0.85);
+
+    this.sfx.enabled = s.sound;
+    this.sfx.volume = s.volume ?? 1.0;
+    this.world.setQuality(s.quality);
+
+    if (this.mobileControls) {
+      this.mobileControls.applyLayoutPreferences({
+        joystickSize: s.joystickSize ?? 1.0,
+        buttonSize: s.buttonSize ?? 1.0,
+        controlsOpacity: s.controlsOpacity ?? 0.85,
+      });
+    }
   }
 
   _persistSave() {
@@ -263,15 +306,44 @@ class LegoCleanGame {
         completed: this.world.remainingBricks === 0 || Boolean(this.state.roomProgress[room.id]?.completed),
       };
     }
-    saveGame(this.state);
+    saveGame(this.state, localStorage, this.platform);
   }
 
   _bindEvents() {
-    this.el.btnContinue.addEventListener('click', () => this.continueSavedRun());
+    this.el.btnContinue.addEventListener('click', () => {
+      this.sfx.unlock();
+      this.continueSavedRun();
+    });
     document.getElementById('btn-play').addEventListener('click', () => {
-      if (hasSavedGame() && !confirm('¿Iniciar una nueva partida? Se sobrescribirá el guardado actual.')) return;
+      this.sfx.unlock();
+      if (hasSavedGame(localStorage, this.platform) && !confirm('¿Iniciar una nueva partida? Se sobrescribirá el guardado actual de este dispositivo.')) return;
       this.startNewRun();
     });
+
+    // Botones de cambio manual de versión (PC <-> Móvil)
+    const switchPlatform = () => {
+      const target = this.isMobile ? 'pc' : 'mobile';
+      this._persistSave();
+      setSavedPlatformPref(target);
+      window.location.href = target === 'mobile' ? '../mobile/' : '../pc/';
+    };
+    const sw1 = document.getElementById('btn-switch-platform');
+    if (sw1) sw1.addEventListener('click', switchPlatform);
+    const sw2 = document.getElementById('btn-switch-platform-pause');
+    if (sw2) sw2.addEventListener('click', switchPlatform);
+
+    // Botones de menú táctil en versión móvil
+    const bindTouchMenu = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => { this.sfx.unlock(); fn(); });
+    };
+    bindTouchMenu('btn-m-shop', () => this._openShop('quick'));
+    bindTouchMenu('btn-m-missions', () => this._openMissionsModal());
+    bindTouchMenu('btn-m-collections', () => this._openCollectionsModal());
+    bindTouchMenu('btn-m-pause', () => this._openPause());
+
+    // Desbloqueo seguro de audio en iOS Safari / Android Chrome al primer toque
+    window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: true });
     document.getElementById('btn-new-run').addEventListener('click', () => {
       if (!confirm('¿Empezar una nueva partida desde cero?')) return;
       this.startNewRun();
@@ -314,9 +386,9 @@ class LegoCleanGame {
       const pasted = prompt('Pega aquí el contenido JSON de tu archivo de guardado:');
       if (!pasted) return;
       try {
-        const imported = importSaveString(pasted);
+        const imported = importSaveString(pasted, this.platform);
         this.state = imported;
-        saveGame(this.state);
+        saveGame(this.state, localStorage, this.platform);
         this._applySettings();
         this._loadRoom(this.state.roomIndex, false, true);
         this._toast('Guardado importado correctamente.', 'gold');
@@ -406,11 +478,11 @@ class LegoCleanGame {
       this._toast('[ADMIN] 5 figuras añadidas a colecciones (pulsa C)', 'gold');
     });
     document.getElementById('adm-clear-save').addEventListener('click', () => {
-      clearSave();
+      clearSave(localStorage, this.platform);
       this._toast('[ADMIN] Guardado local eliminado', 'warn');
     });
 
-    // Ajustes en pausa
+    // Ajustes en pausa (PC y Móvil)
     document.getElementById('opt-sens').addEventListener('input', (e) => {
       this.state.settings.sensitivity = parseFloat(e.target.value);
     });
@@ -423,6 +495,27 @@ class LegoCleanGame {
       this.world.setQuality(e.target.value);
       this._persistSave();
     });
+
+    const optVol = document.getElementById('opt-volume');
+    if (optVol) optVol.addEventListener('input', (e) => {
+      this.state.settings.volume = parseFloat(e.target.value);
+      this.sfx.volume = this.state.settings.volume;
+    });
+    const optVib = document.getElementById('opt-vibration');
+    if (optVib) optVib.addEventListener('change', (e) => {
+      this.state.settings.vibration = e.target.checked;
+    });
+    const bindLayoutOpt = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        this.state.settings[key] = parseFloat(e.target.value);
+        if (this.mobileControls) this.mobileControls.applyLayoutPreferences(this.state.settings);
+      });
+    };
+    bindLayoutOpt('opt-joy-size', 'joystickSize');
+    bindLayoutOpt('opt-btn-size', 'buttonSize');
+    bindLayoutOpt('opt-ctrl-opacity', 'controlsOpacity');
 
     // Pestañas tienda y misiones
     this.el.shopTabs.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -438,38 +531,45 @@ class LegoCleanGame {
       });
     });
 
-    // Guardado seguro al cambiar de pestaña o cerrar navegador
+    // Guardado seguro y pausa automática en móvil al cambiar de aplicación / llamada
     window.addEventListener('beforeunload', () => this._persistSave());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.mode !== 'title') this._persistSave();
-    });
-
-    document.addEventListener('pointerlockchange', () => {
-      this.pointerLocked = document.pointerLockElement === this.canvas;
-      if (!this.pointerLocked && this.mode === 'playing') {
-        this.mouseDown = false;
-        this.keys = {};
-        this._openPause();
+      if (document.hidden && this.mode !== 'title') {
+        this._persistSave();
+        if (this.isMobile && this.mode === 'playing') {
+          this._openPause();
+        }
       }
     });
 
-    this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      if (this.mode === 'playing') {
-        if (!this.pointerLocked) this.canvas.requestPointerLock();
-        else this.mouseDown = true;
-      }
-    });
+    if (!this.isMobile) {
+      document.addEventListener('pointerlockchange', () => {
+        this.pointerLocked = document.pointerLockElement === this.canvas;
+        if (!this.pointerLocked && this.mode === 'playing') {
+          this.mouseDown = false;
+          this.keys = {};
+          this._openPause();
+        }
+      });
 
-    window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.mouseDown = false;
-    });
+      this.canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (this.mode === 'playing') {
+          if (!this.pointerLocked) this.canvas.requestPointerLock();
+          else this.mouseDown = true;
+        }
+      });
 
-    window.addEventListener('mousemove', (e) => {
-      if (this.mode === 'playing' && this.pointerLocked) {
-        this.world.rotateLook(e.movementX, e.movementY, this.state.settings.sensitivity);
-      }
-    });
+      window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) this.mouseDown = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (this.mode === 'playing' && this.pointerLocked) {
+          this.world.rotateLook(e.movementX, e.movementY, this.state.settings.sensitivity);
+        }
+      });
+    }
 
     window.addEventListener('keydown', (e) => {
       const code = e.code;
@@ -521,7 +621,7 @@ class LegoCleanGame {
   }
 
   continueSavedRun() {
-    const loaded = loadGame();
+    const loaded = loadGame(localStorage, this.platform);
     if (!loaded) {
       this.startNewRun();
       return;
@@ -536,8 +636,8 @@ class LegoCleanGame {
   }
 
   startNewRun() {
-    clearSave();
-    this.state = createDefaultState();
+    clearSave(localStorage, this.platform);
+    this.state = createDefaultState(this.platform);
     this._applySettings();
     this._hideAllOverlays();
     this.el.hud.classList.remove('hidden');
@@ -558,6 +658,7 @@ class LegoCleanGame {
     this.el.figureModal.classList.add('hidden');
     this.el.blessingModal.classList.add('hidden');
     this.el.adminModal.classList.add('hidden');
+    if (this.mobileControls) this.mobileControls.setEnabled(false);
     if (this.viewer3D) this.viewer3D.stop();
   }
 
@@ -620,13 +721,18 @@ class LegoCleanGame {
     this.mode = 'playing';
     this.keys = {};
     this.mouseDown = false;
-    this.canvas.requestPointerLock();
+    if (this.isMobile) {
+      if (this.mobileControls) this.mobileControls.setEnabled(true);
+    } else {
+      this.canvas.requestPointerLock();
+    }
     this._updateHUD();
   }
 
   _openPause() {
     this._persistSave();
     this.mode = 'pause';
+    if (this.mobileControls) this.mobileControls.setEnabled(false);
     this.el.btnOpenPrestige.classList.toggle('hidden', (this.state.maxRoomUnlocked || 0) < 6);
     this.el.pauseModal.classList.remove('hidden');
   }
@@ -863,7 +969,7 @@ class LegoCleanGame {
 
   _updateAssemblyHold(dt) {
     this.snapSoundCooldown = Math.max(0, this.snapSoundCooldown - dt);
-    const holdingE = !!this.keys.KeyE;
+    const holdingE = !!this.keys.KeyE || Boolean(this.mobileControls && this.mobileControls.isHoldingInteract);
     const atTable = this.nearestStation && this.nearestStation.type === 'table';
     const af = this.state.activeFigure;
     const pressLv = getMachineryLevel(this.state, 'assembly_press');
@@ -1498,7 +1604,7 @@ class LegoCleanGame {
       },
     };
 
-    this.state = createDefaultState();
+    this.state = createDefaultState(this.platform);
     Object.assign(this.state, keep);
     this.state.roomIndex = Math.min(this.state.maxRoomUnlocked, 3); // Arranca directo en zona avanzada si quiere, o puede viajar a cualquiera
     this._loadRoom(this.state.roomIndex, false, false);
@@ -1709,59 +1815,83 @@ class LegoCleanGame {
 
     const remainRatio = total > 0 ? this.world.remainingBricks / total : 1;
     this.world.setRadarActive(hasBlessing(this.state, 'radar') && remainRatio > 0 && remainRatio < 0.15);
+
+    if (this.mobileControls) {
+      this.mobileControls.renderToolBar(TOOLS, this.state.ownedTools, this.state.equippedTool, TOOL_ICONS, (tid) => {
+        this._equipTool(tid);
+      });
+    }
   }
 
   _updatePrompt() {
-    this.nearestStation = this.world.getNearestStation();
+    this.nearestStation = this.world.getNearestStation(this.isMobile);
     if (!this.nearestStation || this.mode !== 'playing') {
       this.el.prompt.classList.add('hidden');
       this.el.crosshair.classList.remove('active');
+      if (this.mobileControls) this.mobileControls.setInteractState(false);
       return;
     }
 
     this.el.crosshair.classList.add('active');
     const type = this.nearestStation.type;
-    let key = 'E';
+    let key = this.isMobile ? 'Tocar' : 'E';
     let text = '';
+    let mobileLabel = 'Usar';
+    let highlight = true;
 
     if (type === 'box') {
       if (this.state.carried > 0) {
         const pay = Math.round(this.state.carried * getBoxValuePerBrick(this.state));
         text = `Depositar ${this.state.carried.toLocaleString('es-ES')} piezas (+${this._fmtMoney(pay)})`;
+        mobileLabel = 'Vender';
       } else {
         text = 'Caja de piezas (recoge piezas primero)';
+        mobileLabel = 'Caja';
+        highlight = false;
       }
     } else if (type === 'table') {
       if (!this.state.activeFigure) {
         text = 'Elegir figura para montar';
+        mobileLabel = 'Elegir';
       } else {
         const fig = FIGURES[this.state.activeFigure.id];
         if (this.state.activeFigure.built >= fig.cost) {
           text = `Vender ${fig.name} (+${this._fmtMoney(getFigurePayout(this.state, fig))})`;
+          mobileLabel = 'Cobrar';
         } else if (this.state.carried > 0) {
-          key = 'Mantén E';
+          key = this.isMobile ? 'Mantener' : 'Mantén E';
           text = `Montar ${fig.name} (${this.state.activeFigure.built.toLocaleString('es-ES')}/${fig.cost.toLocaleString('es-ES')})`;
+          mobileLabel = 'Montar';
         } else {
           text = `Trae piezas para seguir montando ${fig.name}`;
+          mobileLabel = 'Sin piezas';
+          highlight = false;
         }
       }
     } else if (type === 'shop') {
       text = 'Abrir tienda completa del taller';
+      mobileLabel = 'Tienda';
     } else if (type === 'minifig') {
       text = 'Recoger Minifigura Dorada Cromada';
+      mobileLabel = 'Recoger';
     } else if (type === 'door') {
       if (this.world.remainingBricks > 0) {
         text = `Puerta cerrada (quedan ${this.world.remainingBricks.toLocaleString('es-ES')} piezas)`;
+        mobileLabel = 'Cerrada';
+        highlight = false;
       } else if (this.state.roomIndex < ROOMS.length - 1) {
         text = `Abrir puerta hacia ${ROOMS[this.state.roomIndex + 1].name}`;
+        mobileLabel = 'Abrir';
       } else {
         text = 'Abrir salida final de Ciudad LEGO';
+        mobileLabel = 'Salir';
       }
     }
 
     this.el.promptKey.textContent = key;
     this.el.promptText.textContent = text;
     this.el.prompt.classList.remove('hidden');
+    if (this.mobileControls) this.mobileControls.setInteractState(true, mobileLabel, highlight);
   }
 
   _toast(msg, tone = '') {
@@ -1809,9 +1939,15 @@ class LegoCleanGame {
         this._persistSave();
       }
 
-      const fwd = (this.keys.KeyW || this.keys.ArrowUp ? 1 : 0) - (this.keys.KeyS || this.keys.ArrowDown ? 1 : 0);
-      const right = (this.keys.KeyD || this.keys.ArrowRight ? 1 : 0) - (this.keys.KeyA || this.keys.ArrowLeft ? 1 : 0);
-      const usingTool = this.mouseDown && this.pointerLocked;
+      const fwd = this.isMobile && this.mobileControls
+        ? this.mobileControls.moveForward
+        : (this.keys.KeyW || this.keys.ArrowUp ? 1 : 0) - (this.keys.KeyS || this.keys.ArrowDown ? 1 : 0);
+      const right = this.isMobile && this.mobileControls
+        ? this.mobileControls.moveRight
+        : (this.keys.KeyD || this.keys.ArrowRight ? 1 : 0) - (this.keys.KeyA || this.keys.ArrowLeft ? 1 : 0);
+      const usingTool = this.isMobile && this.mobileControls
+        ? this.mobileControls.isCollecting
+        : (this.mouseDown && this.pointerLocked);
       const isMoving = this.world.movePlayer(fwd, right, getMoveSpeed(this.state, usingTool), dt);
 
       if (this.world.hasCrossedExitThreshold()) {
@@ -1830,12 +1966,13 @@ class LegoCleanGame {
             batchTake += 1;
           }
           const maxTake = canAuto ? batchTake : Math.min(space, batchTake);
+          const touchComfort = this.isMobile ? 1.08 : 1.0;
           const res = this.world.collectBricks({
-            reach: st.reach,
-            radius: st.radius,
+            reach: st.reach * touchComfort,
+            radius: st.radius * touchComfort,
             maxTake,
             mode: st.tool.mode,
-            coneDotMin: st.coneDotMin,
+            coneDotMin: this.isMobile ? Math.min(st.coneDotMin, 0.12) : st.coneDotMin,
           });
           if (res.logicalCount > 0) {
             const autoQty = canAuto ? Math.round(res.logicalCount * st.autoDepositRatio) : 0;

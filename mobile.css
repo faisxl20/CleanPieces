@@ -1,0 +1,334 @@
+/* === CLEANPIECES MOBILE — INTERFAZ HORIZONTAL Y CONTROLES TÁCTILES MULTITOUCH === */
+
+.mobile-mode,
+.mobile-mode #game-canvas {
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mobile-mode #game-canvas {
+  touch-action: none;
+}
+
+/* Pantalla de aviso cuando el móvil está en vertical */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: none;
+  place-items: center;
+  padding: 20px;
+  background: rgba(24, 28, 35, 0.92);
+}
+
+.rotate-card {
+  text-align: center;
+  max-width: 340px;
+}
+
+.rotate-icon {
+  font-size: 46px;
+  margin-bottom: 10px;
+}
+
+.rotate-card h2 {
+  margin: 0 0 8px;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 22px;
+}
+
+.rotate-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+@media (orientation: portrait) {
+  .mobile-mode .rotate-overlay {
+    display: grid;
+  }
+}
+
+/* HUD compacto respetando safe areas (notch / cámara frontal / barras) */
+.mobile-hud {
+  padding:
+    max(8px, env(safe-area-inset-top))
+    max(12px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+
+.mobile-hud .room-badge {
+  width: 210px;
+  padding: 6px 9px;
+}
+
+.mobile-hud .room-name {
+  font-size: 13.5px;
+}
+
+.mobile-hud .mission-mini {
+  width: 210px;
+  padding: 5px 8px;
+}
+
+.mobile-hud .mission-mini-sub {
+  display: none;
+}
+
+.mobile-hud .money-badge {
+  padding: 5px 10px;
+  font-size: 15px;
+}
+
+.mobile-hud .special-pill {
+  padding: 5px 8px;
+  font-size: 11px;
+  gap: 6px;
+}
+
+.mobile-menu-bar {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.m-top-btn {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: rgba(246, 242, 232, 0.95);
+  box-shadow: var(--shadow-sm);
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.m-top-btn:active {
+  transform: scale(0.94);
+  background: var(--yellow);
+}
+
+/* Zona inferior central en móvil (sin tapar joystick ni botones de acción) */
+.mobile-hud-bottom {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 46px; /* espacio para la barra rápida de herramientas */
+}
+
+.mobile-hud .tool-dock {
+  width: 205px;
+  padding: 6px 9px;
+}
+
+.mobile-hud .tool-icon-box {
+  width: 28px;
+  height: 28px;
+}
+
+.mobile-hud .tool-dock-name {
+  font-size: 13px;
+}
+
+.mobile-hud .tool-dock-qty {
+  font-size: 14px;
+}
+
+.mobile-hud .figure-mini {
+  width: 170px;
+  padding: 6px 8px;
+}
+
+/* Capa de controles táctiles multitouch */
+.mobile-controls {
+  --joy-scale: 1;
+  --btn-scale: 1;
+  --ctrl-opacity: 0.85;
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.joy-zone {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 42vw;
+  height: 62vh;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 0 0 max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+}
+
+.joy-base {
+  width: calc(122px * var(--joy-scale));
+  height: calc(122px * var(--joy-scale));
+  border-radius: 50%;
+  background: rgba(246, 242, 232, 0.34);
+  border: 3px solid rgba(30, 34, 41, 0.72);
+  display: grid;
+  place-items: center;
+  opacity: var(--ctrl-opacity);
+  transition: background 0.12s ease;
+}
+
+.joy-base.active {
+  background: rgba(245, 196, 0, 0.28);
+}
+
+.joy-knob {
+  width: calc(52px * var(--joy-scale));
+  height: calc(52px * var(--joy-scale));
+  border-radius: 50%;
+  background: rgba(246, 242, 232, 0.92);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 rgba(30, 34, 41, 0.75);
+}
+
+.look-zone {
+  position: fixed;
+  right: 0;
+  top: 56px;
+  bottom: 0;
+  width: 58vw;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.mobile-action-pad {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+  opacity: var(--ctrl-opacity);
+}
+
+.m-action-btn {
+  pointer-events: auto;
+  touch-action: none;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 700;
+  color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.m-action-btn.collect {
+  width: calc(88px * var(--btn-scale));
+  height: calc(88px * var(--btn-scale));
+  background: var(--yellow);
+  font-size: calc(13px * var(--btn-scale));
+}
+
+.m-action-btn.collect.pressed {
+  transform: scale(0.93);
+  background: #ffd426;
+}
+
+.m-action-btn.interact {
+  width: calc(68px * var(--btn-scale));
+  height: calc(68px * var(--btn-scale));
+  background: var(--card);
+  font-size: calc(12px * var(--btn-scale));
+}
+
+.m-action-btn.interact.ready {
+  background: var(--green);
+  color: #fff;
+}
+
+.m-action-btn.interact.pressed {
+  transform: scale(0.93);
+}
+
+/* Barra rápida de herramientas en la parte inferior central */
+.mobile-tool-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  opacity: var(--ctrl-opacity);
+}
+
+.m-tool-btn {
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: rgba(246, 242, 232, 0.92);
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.m-tool-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.m-tool-btn.active {
+  background: var(--yellow);
+  transform: translateY(-3px);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+/* Modales cómodos y con scroll táctil fluido en pantallas móviles */
+.mobile-mode .manual-sheet {
+  max-height: 92vh;
+  width: min(720px, 96vw);
+}
+
+.mobile-mode .shop-body,
+.mobile-mode .collections-list,
+.scrollable-controls {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.mobile-settings-sheet .scrollable-controls {
+  max-height: 58vh;
+}
+
+.mobile-cover {
+  padding: 16px 20px;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.mobile-cover .cover-brand {
+  padding: 10px 0 12px;
+}
+
+.mobile-cover .cover-brand h1 {
+  font-size: 38px;
+}
+
+.mobile-mode .special-toast-stack {
+  top: 56px;
+  right: max(12px, env(safe-area-inset-right));
+}

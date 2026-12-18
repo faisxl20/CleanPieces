@@ -164,15 +164,26 @@ function createGrainTexture(baseHex, mode = 'plaster') {
 }
 
 export class World {
-  constructor(canvas) {
+  constructor(canvas, { isMobile = false } = {}) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    this.isMobile = Boolean(isMobile);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.isMobile, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = !this.isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+
+    this.contextLost = false;
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.onResize();
+    });
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xdbe8f5);
@@ -240,7 +251,12 @@ export class World {
     this.animatedProps = [];
     this.specialBeacons = new Map();
     this.roomBounds = { halfW: 6, halfD: 6, doorHalfW: 0.78, corridorEndZ: -8.5, hd: 6.5 };
-    this.quality = 'high';
+    this.qualityMode = this.isMobile ? 'auto' : 'high';
+    this.quality = this.isMobile ? 'medium' : 'high';
+    this.visualDensityScale = this.isMobile ? 0.55 : 1.0;
+    this.fpsAccum = 0;
+    this.fpsFrames = 0;
+    this.autoQualityCooldown = 4.0;
     this.unitWeight = 1;
 
     // Estado del jugador
@@ -298,24 +314,59 @@ export class World {
   }
 
   setQuality(level) {
-    this.quality = level;
-    if (level === 'low') {
-      this.renderer.setPixelRatio(1);
+    this.qualityMode = level;
+    const effective = level === 'auto' ? (this.isMobile ? 'medium' : 'high') : level;
+    this._applyEffectiveQuality(effective);
+  }
+
+  _applyEffectiveQuality(effective) {
+    this.quality = effective;
+    const dpr = window.devicePixelRatio || 1;
+    if (effective === 'low') {
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 0.85 : 1.0));
       this.renderer.shadowMap.enabled = false;
-      this.maxParticles = 30;
-      this.maxFlyingBricks = 96;
-    } else if (level === 'medium') {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
-      this.renderer.shadowMap.enabled = true;
-      this.maxParticles = 60;
-      this.maxFlyingBricks = 160;
+      this.camera.far = this.isMobile ? 48 : 65;
+      this.maxParticles = 24;
+      this.maxFlyingBricks = 72;
+      this.visualDensityScale = this.isMobile ? 0.35 : 0.75;
+    } else if (effective === 'medium') {
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 1.15 : 1.35));
+      this.renderer.shadowMap.enabled = !this.isMobile;
+      this.camera.far = this.isMobile ? 60 : 75;
+      this.maxParticles = 50;
+      this.maxFlyingBricks = 140;
+      this.visualDensityScale = this.isMobile ? 0.55 : 1.0;
     } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 1.45 : 1.75));
       this.renderer.shadowMap.enabled = true;
+      this.camera.far = 80;
       this.maxParticles = 90;
       this.maxFlyingBricks = 256;
+      this.visualDensityScale = this.isMobile ? 0.78 : 1.0;
     }
+    this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  _updateAutoQuality(dt) {
+    if (this.qualityMode !== 'auto') return;
+    this.autoQualityCooldown = Math.max(0, this.autoQualityCooldown - dt);
+    this.fpsAccum += dt;
+    this.fpsFrames++;
+    if (this.fpsAccum >= 3.0) {
+      const avgFps = this.fpsFrames / this.fpsAccum;
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+      if (this.autoQualityCooldown <= 0) {
+        if (avgFps < 27 && this.quality !== 'low') {
+          this._applyEffectiveQuality(this.quality === 'high' ? 'medium' : 'low');
+          this.autoQualityCooldown = 6.0;
+        } else if (avgFps > 53 && this.quality !== 'high') {
+          this._applyEffectiveQuality(this.quality === 'low' ? 'medium' : 'high');
+          this.autoQualityCooldown = 8.0;
+        }
+      }
+    }
   }
 
   onResize() {
@@ -1455,7 +1506,8 @@ export class World {
   // Generación rápida O(N) con densidad visual controlada (hasta 30.000 instancias representando hasta 1.000.000 de piezas lógicas)
   _spawnBricksChunked(roomData, initialCleanedLogical = 0, roomIndex = 0) {
     const logicalTotal = roomData.brickCount;
-    const visualTotal = Math.min(logicalTotal, roomData.visualCap || logicalTotal);
+    const baseVisualCap = Math.min(logicalTotal, roomData.visualCap || logicalTotal);
+    const visualTotal = Math.max(Math.min(logicalTotal, 500), Math.round(baseVisualCap * (this.visualDensityScale || 1.0)));
     const unitWeight = logicalTotal / visualTotal;
     this.unitWeight = unitWeight;
 
@@ -2034,8 +2086,10 @@ export class World {
     let mz = -cosY * forward - sinY * right;
     const len = Math.hypot(mx, mz);
     if (len > 0.001) {
-      mx = (mx / len) * speed * dt;
-      mz = (mz / len) * speed * dt;
+      // Mantiene magnitud proporcional para joystick móvil (<= 1.0) y normaliza diagonales de teclado (> 1.0)
+      const factor = len > 1 ? 1 / len : 1;
+      mx = mx * factor * speed * dt;
+      mz = mz * factor * speed * dt;
     }
 
     // Inclinación lateral sutil de cámara (feeling fluido estilo indie moderno)
@@ -2074,20 +2128,22 @@ export class World {
     this.camera.rotation.z = this.cameraRoll;
   }
 
-  getNearestStation() {
+  getNearestStation(touchAssist = false) {
     this.camera.getWorldDirection(this._v1);
     let best = null;
     let bestScore = Infinity;
+    const minDot = touchAssist ? 0.18 : 0.4;
+    const distBonus = touchAssist ? 0.45 : 0;
 
     for (const [type, pos] of Object.entries(this.stations)) {
       if (type === 'door' && this.doorOpened) continue;
       const dist = this.playerPos.distanceTo(pos);
-      const maxDist = type === 'door' ? 3.2 : 3.0;
+      const maxDist = (type === 'door' ? 3.2 : 3.0) + distBonus;
       if (dist > maxDist) continue;
 
       this._v2.copy(pos).sub(this.playerPos).normalize();
       const dot = this._v1.dot(this._v2);
-      if (dot < 0.4 && dist > 1.4) continue;
+      if (dot < minDot && dist > 1.65) continue;
 
       const score = dist - dot * 0.8;
       if (score < bestScore) {
@@ -2099,6 +2155,8 @@ export class World {
   }
 
   update(dt, isMoving, isUsingTool, titleMode = false) {
+    if (this.contextLost) return;
+    if (!titleMode) this._updateAutoQuality(dt);
     if (titleMode) {
       const t = performance.now() * 0.00028;
       this.camera.position.set(Math.sin(t) * 4.5, 2.35, Math.cos(t) * 4.5);
