@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { LEGO_PALETTE, generateFigureBlueprint } from './data.js';
+import { LEGO_PALETTE, SPECIAL_BRICKS, generateFigureBlueprint } from './data.js';
+import { buildNewZoneArchitecture } from './zones.js';
 
 function mergeGeometries(geos) {
   let totalVerts = 0;
@@ -236,7 +237,11 @@ export class World {
     this.scene.add(this.roomGroup);
     this.colliders = [];
     this.stations = {};
+    this.animatedProps = [];
+    this.specialBeacons = new Map();
     this.roomBounds = { halfW: 6, halfD: 6, doorHalfW: 0.78, corridorEndZ: -8.5, hd: 6.5 };
+    this.quality = 'high';
+    this.unitWeight = 1;
 
     // Estado del jugador
     this.playerPos = new THREE.Vector3(0, 1.62, 4);
@@ -290,6 +295,27 @@ export class World {
     this._v3 = new THREE.Vector3();
 
     window.addEventListener('resize', () => this.onResize());
+  }
+
+  setQuality(level) {
+    this.quality = level;
+    if (level === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      this.maxParticles = 30;
+      this.maxFlyingBricks = 96;
+    } else if (level === 'medium') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+      this.renderer.shadowMap.enabled = true;
+      this.maxParticles = 60;
+      this.maxFlyingBricks = 160;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      this.renderer.shadowMap.enabled = true;
+      this.maxParticles = 90;
+      this.maxFlyingBricks = 256;
+    }
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
   onResize() {
@@ -412,6 +438,35 @@ export class World {
     ind.add(bar, leftPipe, rightPipe, intake, stripe);
     this.toolModels.aspiradora_industrial = ind;
 
+    // 6. Cañón Magnético (herramienta direccional de largo alcance)
+    const mag = new THREE.Group();
+    const magBody = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.082, 0.56, 14), this._mat(0x1e293b, 0.3, 0.65));
+    magBody.rotation.x = Math.PI / 2;
+    magBody.position.set(0.32, -0.28, -0.58);
+    const coil1 = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.015, 8, 18), this._mat(0x22d3ee, 0.15, 0.2, { emissive: 0x06b6d4, emissiveIntensity: 0.9 }));
+    coil1.position.set(0.32, -0.28, -0.72);
+    const coil2 = coil1.clone();
+    coil2.position.z = -0.84;
+    const magCore = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.34, 12), this._mat(0x38bdf8, 0.15, 0, { emissive: 0x0284c7, emissiveIntensity: 0.85 }));
+    magCore.rotation.x = Math.PI / 2;
+    magCore.position.set(0.32, -0.28, -0.8);
+    mag.add(magBody, coil1, coil2, magCore);
+    this.toolModels.canon_magnetico = mag;
+
+    // 7. Colector Conectado (doble haz con enlace neumático a tolvas)
+    const orb = new THREE.Group();
+    const orbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.22), this._mat(0x1e2229, 0.32, 0.65));
+    orbFrame.position.set(0, -0.38, -0.62);
+    const tubeL = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.58, 12), this._mat(0xe86a17, 0.28, 0.25));
+    tubeL.rotation.x = Math.PI / 2;
+    tubeL.position.set(-0.26, -0.38, -0.84);
+    const tubeR = tubeL.clone();
+    tubeR.position.x = 0.26;
+    const uplink = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), this._mat(0xf5c400, 0.15, 0.2, { emissive: 0xf59e0b, emissiveIntensity: 0.95 }));
+    uplink.position.set(0, -0.3, -0.68);
+    orb.add(orbFrame, tubeL, tubeR, uplink);
+    this.toolModels.colector_orbital = orb;
+
     for (const [id, mesh] of Object.entries(this.toolModels)) {
       mesh.visible = id === 'mano';
       this.toolMount.add(mesh);
@@ -437,8 +492,13 @@ export class World {
     return m;
   }
 
-  _addCollider(x, z, w, d) {
+  _addCollider(x, z, w, d, tag = 'prop') {
     this.colliders.push({
+      tag,
+      x,
+      z,
+      w,
+      d,
       minX: x - w / 2 - 0.06,
       maxX: x + w / 2 + 0.06,
       minZ: z - d / 2 - 0.06,
@@ -446,15 +506,63 @@ export class World {
     });
   }
 
-  // Cargar sala optimizada (1 luz direccional + Hemisphere + PMREM + niebla suave + chunks espaciales)
-  loadRoom(roomData, hasGoldenMinifig, nextRoomData = null, enteredFromDoor = false) {
+  // Comprobación reutilizable de solapes entre estaciones importantes y maquinaria/mobiliario
+  validateRoomLayout() {
+    const issues = [];
+    const stationTags = new Set(['shop', 'box', 'table']);
+    for (let i = 0; i < this.colliders.length; i++) {
+      const a = this.colliders[i];
+      if (!stationTags.has(a.tag)) continue;
+      // Margen de acceso adicional alrededor de la tienda para garantizar paso del jugador
+      const padFrontX = a.tag === 'shop' ? 0.9 : 0.25;
+      const padZ = a.tag === 'shop' ? 0.35 : 0.2;
+      const aMinX = a.minX;
+      const aMaxX = a.maxX + padFrontX;
+      const aMinZ = a.minZ - padZ;
+      const aMaxZ = a.maxZ + padZ;
+
+      for (let j = 0; j < this.colliders.length; j++) {
+        if (i === j) continue;
+        const b = this.colliders[j];
+        const overlapX = aMinX < b.maxX && aMaxX > b.minX;
+        const overlapZ = aMinZ < b.maxZ && aMaxZ > b.minZ;
+        if (overlapX && overlapZ) {
+          issues.push(`Solape detectado entre estación "${a.tag}" (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) y "${b.tag}" (${b.x.toFixed(1)}, ${b.z.toFixed(1)})`);
+        }
+      }
+    }
+    return issues;
+  }
+
+  _disposeRoomResources() {
+    this.roomGroup.traverse((obj) => {
+      if (obj.isMesh || obj.isInstancedMesh) {
+        if (obj.geometry && obj.geometry !== this.brickGeo && obj.geometry !== this.voxelGeo) {
+          obj.geometry.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!m || m === this.brickMat || m === this.voxelMat || m === this.contactShadowMat) continue;
+          if (m.map && m.map !== this.contactShadowTex) m.map.dispose();
+          if (m.bumpMap && m.bumpMap !== m.map) m.bumpMap.dispose();
+          m.dispose();
+        }
+      }
+    });
     while (this.roomGroup.children.length > 0) {
       this.roomGroup.remove(this.roomGroup.children[0]);
     }
+  }
+
+  // Cargar sala optimizada (1 luz direccional + Hemisphere + PMREM + niebla suave + chunks espaciales)
+  loadRoom(roomData, hasGoldenMinifig, nextRoomData = null, enteredFromDoor = false, initialCleanedLogical = 0, roomIndex = 0) {
+    this._disposeRoomResources();
     this.clearFigure();
     this._clearRadar();
     this.colliders = [];
     this.stations = {};
+    this.animatedProps = [];
+    this.specialBeacons.clear();
     this.minifigGroup = null;
     this.minifigCollected = false;
     this.doorUnlocked = false;
@@ -489,18 +597,18 @@ export class World {
       hd,
     };
 
-    // Iluminación optimizada (0 PointLights pesados sobre 60.000 ladrillos)
-    const hemi = new THREE.HemisphereLight(roomData.ambient, 0x7a7062, 0.9);
+    // Iluminación optimizada (0 PointLights pesados sobre miles de ladrillos)
+    const hemi = new THREE.HemisphereLight(roomData.ambient, 0x7a7062, roomData.openSky ? 1.05 : 0.9);
     this.roomGroup.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfffaf0, roomData.sunIntensity);
     sun.position.set(hw * 0.58, H + 4.5, hd * 0.42);
-    sun.castShadow = true;
+    sun.castShadow = this.quality !== 'low';
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.bias = -0.0004;
     sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 44;
-    const sc = Math.max(hw, hd) + 3;
+    sun.shadow.camera.far = 65;
+    const sc = Math.max(hw, hd) + 4;
     sun.shadow.camera.left = -sc;
     sun.shadow.camera.right = sc;
     sun.shadow.camera.top = sc;
@@ -526,28 +634,42 @@ export class World {
     floor.receiveShadow = true;
     this.roomGroup.add(floor);
 
-    // Techo
-    const ceil = new THREE.Mesh(
-      new THREE.PlaneGeometry(W, D),
-      this._mat(roomData.id === 'fabrica' ? 0x5c6470 : 0xf8f5ee, 0.9)
-    );
-    ceil.rotation.x = Math.PI / 2;
-    ceil.position.y = H;
-    this.roomGroup.add(ceil);
+    // Techo (omitido en Ciudad LEGO a cielo abierto)
+    if (!roomData.openSky) {
+      const ceilColor =
+        roomData.id === 'fabrica' || roomData.id === 'megafabrica' ? 0x5c6470 :
+        roomData.id === 'almacen' ? 0xcfd6de :
+        roomData.id === 'reciclaje' ? 0xdbeee4 : 0xf8f5ee;
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), this._mat(ceilColor, 0.9));
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.y = H;
+      this.roomGroup.add(ceil);
+    }
 
     // Paredes arquitectónicas + puerta física + pasillo
     this._buildArchitecturalWalls(roomData, doorW, doorH);
     this._buildRealisticExitDoorAndCorridor(0, -hd, doorW, doorH, roomData, nextRoomData);
     this._buildEntryBackDoor(0, hd, doorW, doorH, roomData);
 
-    // Estaciones con sombras de contacto
+    // Estaciones con sombras de contacto (posiciones despejadas y validadas por zona)
     const stationZ = hd - 2.35;
     this._buildRealisticToyBox(-Math.min(4.2, hw - 2.1), stationZ);
     this._buildRealisticAssemblyTable(Math.min(4.2, hw - 2.1), stationZ);
-    this._buildRealisticShopCounter(-hw + 1.45, 0.6);
+    const shopZByRoom = {
+      reciclaje: 4.2,
+      megafabrica: 1.8,
+      ciudad: 3.4,
+    };
+    const shopZ = shopZByRoom[roomData.id] !== undefined ? shopZByRoom[roomData.id] : 0.6;
+    this._buildRealisticShopCounter(-hw + 1.45, shopZ);
 
     // Mobiliario y arquitectura de la sala
     this._buildRoomArchitectureAndFurniture(roomData);
+
+    const layoutIssues = this.validateRoomLayout();
+    if (layoutIssues.length > 0 && typeof console !== 'undefined') {
+      console.warn(`[CleanPieces] Aviso de distribución en ${roomData.id}:`, layoutIssues);
+    }
 
     if (hasGoldenMinifig) {
       this._spawnGoldenMinifig(roomData);
@@ -558,8 +680,8 @@ export class World {
     this.pitch = -0.12;
     this._syncCamera();
 
-    // Generar hasta 60.000 ladrillos SIN solapes en <40ms divididos en chunks espaciales
-    this._spawnBricksChunked(roomData);
+    // Generar ladrillos SIN solapes divididos en chunks espaciales
+    this._spawnBricksChunked(roomData, initialCleanedLogical, roomIndex);
   }
 
   _buildArchitecturalWalls(roomData, doorW, doorH) {
@@ -618,18 +740,26 @@ export class World {
 
   _buildDoorLeafMesh(w, h, style) {
     const group = new THREE.Group();
-    const isFactory = style === 'factory';
-    const isStore = style === 'store';
+    const isFactory = style === 'factory' || style === 'warehouse' || style === 'recycle' || style === 'megafactory';
+    const isStore = style === 'store' || style === 'city';
 
     const leafColor =
       style === 'wood' ? 0xb57b48 :
       style === 'living' ? 0x8b5a34 :
-      style === 'store' ? 0xeef3f8 : 0x4b5563;
+      style === 'store' ? 0xeef3f8 :
+      style === 'warehouse' ? 0xe86a17 :
+      style === 'recycle' ? 0x1f8a4c :
+      style === 'megafactory' ? 0x1e293b :
+      style === 'city' ? 0xf5c400 : 0x4b5563;
 
     const panelColor =
       style === 'wood' ? 0x9c6638 :
       style === 'living' ? 0x6f4425 :
-      style === 'store' ? 0xd92323 : 0x374151;
+      style === 'store' ? 0xd92323 :
+      style === 'warehouse' ? 0x334155 :
+      style === 'recycle' ? 0x14532d :
+      style === 'megafactory' ? 0x0ea5a4 :
+      style === 'city' ? 0x1b5fd1 : 0x374151;
 
     const leafMat = this._mat(leafColor, isFactory ? 0.38 : 0.52, isFactory ? 0.42 : 0.05);
     const panelMat = this._mat(panelColor, 0.48, isFactory ? 0.35 : 0.05);
@@ -833,7 +963,7 @@ export class World {
     g.add(sign);
 
     this.roomGroup.add(g);
-    this._addCollider(x, z, 1.48, 1.1);
+    this._addCollider(x, z, 1.48, 1.1, 'box');
     this.stations.box = new THREE.Vector3(x, 0.65, z);
   }
 
@@ -876,7 +1006,7 @@ export class World {
     g.add(sign);
 
     this.roomGroup.add(g);
-    this._addCollider(x, z, 2.02, 1.28);
+    this._addCollider(x, z, 2.02, 1.28, 'table');
     this.stations.table = new THREE.Vector3(x, 0.95, z);
     this.figureGroup.position.set(x - 0.14, 0.94, z);
   }
@@ -909,7 +1039,7 @@ export class World {
     g.add(sign);
 
     this.roomGroup.add(g);
-    this._addCollider(x, z, 1.12, 2.3);
+    this._addCollider(x, z, 1.12, 2.3, 'shop');
     this.stations.shop = new THREE.Vector3(x + 0.4, 0.95, z);
   }
 
@@ -1118,7 +1248,7 @@ export class World {
       this._addCollider(tvx, tvz, 0.92, 3.92);
 
       this._addPottedPlant(hw - 1.1, -hd + 1.2);
-      this._addPottedPlant(-hw + 1.2, hd - 5.2);
+      this._addPottedPlant(-hw + 1.2, hd - 4.3);
       const salonRug = new THREE.MeshStandardMaterial({ map: createGrainTexture(0xdfd1ba, 'fabric'), roughness: 0.95 });
       this._addPart(new THREE.PlaneGeometry(6.2, 4.4), salonRug, -1.3, 0.005, -0.35, -Math.PI / 2, 0, 0, this.roomGroup, false);
     } else if (roomData.id === 'jugueteria') {
@@ -1180,7 +1310,7 @@ export class World {
       this._addPart(new THREE.BoxGeometry(0.52, 0.42, 0.52), this._mat(0xf5c400, 0.22), vx, 1.54, vz, 0, 0.5, 0, this.roomGroup, false);
       this._addPart(new THREE.BoxGeometry(0.32, 0.32, 0.32), this._mat(0xd92323, 0.22), vx, 1.9, vz, 0, 0.1, 0, this.roomGroup, false);
       this._addCollider(vx, vz, 2.16, 2.16);
-    } else {
+    } else if (roomData.id === 'fabrica') {
       // Fábrica de LEGO optimizada
       const steel = this._mat(0x475569, 0.4, 0.65);
       const yellow = this._mat(0xf5c400, 0.3, 0.18);
@@ -1240,6 +1370,8 @@ export class World {
       this._addPart(new THREE.BoxGeometry(0.68, 0.62, 0.62), this._mat(0xd92323, 0.32), px, 0.47, pz + 0.34);
       this._addPart(new THREE.BoxGeometry(0.68, 0.62, 0.62), this._mat(0x1f8a4c, 0.32), px - 0.15, 1.09, pz - 0.12);
       this._addCollider(px, pz, 1.72, 1.52);
+    } else {
+      buildNewZoneArchitecture(this, roomData);
     }
   }
 
@@ -1251,6 +1383,10 @@ export class World {
       salon: new THREE.Vector3(-hw + 1.8, 0.0, -hd + 0.9),
       jugueteria: new THREE.Vector3(-hw + 1.6, 0.0, -hd + 2.2),
       fabrica: new THREE.Vector3(hw - 2.1, 0.0, -hd + 2.4),
+      almacen: new THREE.Vector3(-hw + 2.4, 0.0, -hd + 2.4),
+      reciclaje: new THREE.Vector3(hw - 2.8, 0.0, -hd + 2.6),
+      megafabrica: new THREE.Vector3(-hw + 3.2, 0.0, -hd + 3.0),
+      ciudad: new THREE.Vector3(hw - 3.5, 0.0, -hd + 3.5),
     };
     const p = spots[roomData.id] || new THREE.Vector3(2, 0, -2);
 
@@ -1316,22 +1452,25 @@ export class World {
     return (cx + 500) * 1000 + (cz + 500);
   }
 
-  // Generación rápida O(N) de hasta 60.000 piezas SIN solapes + chunks espaciales para frustum culling GPU
-  _spawnBricksChunked(roomData) {
-    const count = roomData.brickCount;
+  // Generación rápida O(N) con densidad visual controlada (hasta 30.000 instancias representando hasta 1.000.000 de piezas lógicas)
+  _spawnBricksChunked(roomData, initialCleanedLogical = 0, roomIndex = 0) {
+    const logicalTotal = roomData.brickCount;
+    const visualTotal = Math.min(logicalTotal, roomData.visualCap || logicalTotal);
+    const unitWeight = logicalTotal / visualTotal;
+    this.unitWeight = unitWeight;
+
     const hw = roomData.width / 2 - 0.58;
     const hd = roomData.depth / 2 - 0.58;
-    const step = 0.205; // Separación garantizada: ningún ladrillo de 0.16x0.092 se solapa con otro
+    const step = 0.21;
     const layerHeight = 0.08;
 
-    // 1. Recolectar todas las celdas libres del suelo
     const mounds = [];
-    const moundCount = Math.min(18, Math.max(6, Math.floor(count / 1800)));
+    const moundCount = Math.min(20, Math.max(6, Math.floor(visualTotal / 1500)));
     for (let i = 0; i < moundCount; i++) {
       mounds.push({
-        x: (Math.random() * 2 - 1) * (hw - 1.2),
-        z: (Math.random() * 2 - 1) * (hd - 1.6) - 0.4,
-        r: 1.6 + Math.random() * 3.0,
+        x: (Math.random() * 2 - 1) * (hw - 1.4),
+        z: (Math.random() * 2 - 1) * (hd - 1.8) - 0.4,
+        r: 1.8 + Math.random() * 3.4,
       });
     }
 
@@ -1353,21 +1492,26 @@ export class World {
       }
     }
 
-    // Ordenar para dar forma de montones naturales: primero base, luego dunas en las zonas de mayor peso
     slots.sort((a, b) => b.w - a.w);
 
-    // 2. Asignar las `count` piezas a los slots por capas (0, 1, 2...) sin ningún solape
     const chunkCols = roomData.width >= 20 ? 4 : 3;
     const chunkRows = roomData.depth >= 18 ? 4 : 3;
     const numChunks = chunkCols * chunkRows;
     const chunkBuckets = Array.from({ length: numChunks }, () => []);
 
-    this.bricks = new Array(count);
+    const cleanedVisual = Math.min(visualTotal, Math.floor((initialCleanedLogical / logicalTotal) * visualTotal));
+    const remainingVisual = Math.max(0, visualTotal - cleanedVisual);
+
+    this.bricks = new Array(remainingVisual);
     let slotCursor = 0;
     let pass = 0;
 
-    for (let i = 0; i < count; i++) {
-      // En pasadas superiores concentramos más en los montones (top 72% de celdas) para crear dunas realistas
+    // Presupuesto controlado de piezas especiales visibles en el suelo (con balizas sutiles)
+    const maxBeacons = roomIndex === 0 ? 0 : Math.min(24, 6 + roomIndex * 3);
+    let beaconsCreated = 0;
+    const beaconGeo = new THREE.CylinderGeometry(0.028, 0.055, 0.9, 6, 1, true);
+
+    for (let i = 0; i < remainingVisual; i++) {
       const activeSpan = pass === 0 ? slots.length : Math.max(1, Math.floor(slots.length * Math.max(0.45, 0.92 - pass * 0.08)));
       if (slotCursor >= activeSpan) {
         slotCursor = 0;
@@ -1383,18 +1527,49 @@ export class World {
       const shapeRoll = Math.random();
       const sx = shapeRoll < 0.32 ? 0.64 : 1.0;
       const sz = shapeRoll < 0.16 ? 0.64 : 1.0;
-      const colorHex = LEGO_PALETTE[i % LEGO_PALETTE.length];
+
+      // En Almacén Logístico agrupamos colores por franjas X para reforzar su mecánica
+      let colorIdx = i % LEGO_PALETTE.length;
+      if (roomData.id === 'almacen') {
+        const band = Math.min(3, Math.max(0, Math.floor(((x + hw) / (hw * 2)) * 4)));
+        colorIdx = Math.random() < 0.72 ? band : (i % LEGO_PALETTE.length);
+      }
+
+      let specialType = null;
+      let colorHex = LEGO_PALETTE[colorIdx];
+      if (beaconsCreated < maxBeacons && i > 20 && i % Math.max(18, Math.floor(remainingVisual / (maxBeacons + 1))) === 0) {
+        const r = Math.random();
+        if (roomIndex >= SPECIAL_BRICKS.rainbow.minRoomIndex && r < 0.22) specialType = 'rainbow';
+        else if (roomIndex >= SPECIAL_BRICKS.gold.minRoomIndex && r < 0.56) specialType = 'gold';
+        else if (roomIndex >= SPECIAL_BRICKS.silver.minRoomIndex) specialType = 'silver';
+
+        if (specialType) {
+          colorHex = SPECIAL_BRICKS[specialType].color;
+          const bMat = new THREE.MeshBasicMaterial({
+            color: SPECIAL_BRICKS[specialType].color,
+            transparent: true,
+            opacity: 0.42,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
+          const beam = new THREE.Mesh(beaconGeo, bMat);
+          beam.position.set(x, y + 0.48, z);
+          beam.userData.specialType = specialType;
+          this.roomGroup.add(beam);
+          this.specialBeacons.set(i, beam);
+          beaconsCreated++;
+        }
+      }
 
       const colIdx = Math.min(chunkCols - 1, Math.max(0, Math.floor(((x + hw) / (hw * 2)) * chunkCols)));
       const rowIdx = Math.min(chunkRows - 1, Math.max(0, Math.floor(((z + hd) / (hd * 2)) * chunkRows)));
       const chunkId = rowIdx * chunkCols + colIdx;
       const localIdx = chunkBuckets[chunkId].length;
 
-      const brick = { i, x, y, z, layer, rotY, sx, sz, colorHex, chunkId, localIdx, state: 0 };
+      const brick = { i, x, y, z, layer, rotY, sx, sz, colorIdx, colorHex, specialType, chunkId, localIdx, state: 0 };
       this.bricks[i] = brick;
       chunkBuckets[chunkId].push(brick);
 
-      // Registrar en Spatial Hash O(1) para recogida instantánea
       const gk = this._gridKey(Math.floor(x / this.gridCellSize), Math.floor(z / this.gridCellSize));
       let cell = this.brickGrid.get(gk);
       if (!cell) {
@@ -1404,7 +1579,6 @@ export class World {
       cell.push(i);
     }
 
-    // 3. Crear 1 InstancedMesh por chunk con bounding box real para frustum culling automático
     this.chunkMeshes = new Array(numChunks).fill(null);
     for (let c = 0; c < numChunks; c++) {
       const list = chunkBuckets[c];
@@ -1434,7 +1608,6 @@ export class World {
 
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      // Bounding sphere exacta del chunk para frustum culling en GPU
       mesh.boundingBox = new THREE.Box3(
         new THREE.Vector3(minX - 0.3, -0.1, minZ - 0.3),
         new THREE.Vector3(maxX + 0.3, maxY + 0.3, maxZ + 0.3)
@@ -1446,8 +1619,9 @@ export class World {
       this.chunkMeshes[c] = mesh;
     }
 
-    this.totalBricks = count;
-    this.remainingBricks = count;
+    this.totalBricks = logicalTotal;
+    this.remainingBricks = Math.max(0, Math.round(remainingVisual * unitWeight));
+    this.remainingVisualBricks = remainingVisual;
   }
 
   _spawnParticles(x, y, z, colorHex, amount = 4) {
@@ -1464,9 +1638,19 @@ export class World {
     }
   }
 
+  _removeSpecialBeacon(brickIdx) {
+    const beam = this.specialBeacons.get(brickIdx);
+    if (beam) {
+      this.roomGroup.remove(beam);
+      if (beam.material) beam.material.dispose();
+      this.specialBeacons.delete(brickIdx);
+    }
+  }
+
   // Recogida O(1) con Spatial Hash + retirada desde la capa superior hacia abajo (pela montones realistas)
   collectBricks({ reach, radius, maxTake, mode, aroundPlayer = false, coneDotMin = 0.25 }) {
-    if (maxTake <= 0 || this.remainingBricks <= 0) return 0;
+    const empty = { logicalCount: 0, visualCount: 0, colorCounts: [0, 0, 0, 0, 0, 0, 0, 0], specials: { silver: 0, gold: 0, rainbow: 0 } };
+    if (maxTake <= 0 || this.remainingBricks <= 0) return empty;
 
     this.camera.getWorldDirection(this._v1);
     let targetX = this.playerPos.x;
@@ -1515,36 +1699,43 @@ export class World {
           const dPlayerSq = dxP * dxP + dzP * dzP;
           if (dPlayerSq > reachSq) continue;
 
-          if (!aroundPlayer && (mode === 'vacuum' || mode === 'industrial')) {
+          if (!aroundPlayer && (mode === 'vacuum' || mode === 'industrial' || mode === 'magnetic' || mode === 'connected')) {
             const horizLen = Math.hypot(this._v1.x, this._v1.z) || 1;
             const dot = (dxP * this._v1.x + dzP * this._v1.z) / (Math.sqrt(dPlayerSq) * horizLen + 0.0001);
             if (dot < coneDotMin && dPlayerSq > 1.2) continue;
           }
 
-          // Prioridad: primero capas superiores (pela dunas desde arriba) y más cerca del centro
-          candidates.push({ idx, score: dTargetSq - b.layer * 0.45 });
+          candidates.push({ idx, score: dTargetSq - b.layer * 0.45 - (b.specialType ? 0.8 : 0) });
         }
       }
     }
 
-    if (candidates.length === 0) return 0;
+    if (candidates.length === 0) return empty;
     candidates.sort((a, b) => a.score - b.score);
 
-    const take = Math.min(maxTake, candidates.length);
+    const maxVisualTake = Math.max(1, Math.ceil(maxTake / this.unitWeight));
+    const takeVisual = Math.min(maxVisualTake, candidates.length);
     const dirtyChunks = new Set();
     const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const colorCounts = [0, 0, 0, 0, 0, 0, 0, 0];
+    const specials = { silver: 0, gold: 0, rainbow: 0 };
 
-    for (let k = 0; k < take; k++) {
+    for (let k = 0; k < takeVisual; k++) {
       const b = this.bricks[candidates[k].idx];
       b.state = 1;
+      colorCounts[b.colorIdx] += Math.round(this.unitWeight);
+      if (b.specialType) {
+        specials[b.specialType]++;
+        this._removeSpecialBeacon(b.i);
+      }
+
       const chunkMesh = this.chunkMeshes[b.chunkId];
       if (chunkMesh) {
         chunkMesh.setMatrixAt(b.localIdx, zeroMat);
         dirtyChunks.add(b.chunkId);
       }
 
-      // Enviar al pool ligero de animación volando (limitado a 256 simultáneos para 60 FPS constantes)
-      if (this.flyingPool.length < this.maxFlyingBricks && (k < 18 || take <= 24)) {
+      if (this.flyingPool.length < this.maxFlyingBricks && (k < 16 || takeVisual <= 20)) {
         this.flyingPool.push({
           fx: b.x, fy: b.y, fz: b.z,
           rotY: b.rotY, sx: b.sx, sz: b.sz,
@@ -1559,8 +1750,111 @@ export class World {
       this.chunkMeshes[cid].instanceMatrix.needsUpdate = true;
     }
 
-    this.remainingBricks -= take;
-    return take;
+    this.remainingVisualBricks = Math.max(0, this.remainingVisualBricks - takeVisual);
+    const logicalCount = this.remainingVisualBricks === 0
+      ? this.remainingBricks
+      : Math.min(this.remainingBricks, Math.max(1, Math.round(takeVisual * this.unitWeight)));
+    this.remainingBricks = Math.max(0, this.remainingBricks - logicalCount);
+
+    return { logicalCount, visualCount: takeVisual, colorCounts, specials };
+  }
+
+  // Búsqueda rápida O(1) para Robots Recolectores
+  findNearestBrickPosition(x, z, maxRange) {
+    const rCells = Math.min(18, Math.ceil(maxRange / this.gridCellSize));
+    const baseCx = Math.floor(x / this.gridCellSize);
+    const baseCz = Math.floor(z / this.gridCellSize);
+
+    for (let ring = 0; ring <= rCells; ring += 2) {
+      for (let dx = -ring; dx <= ring; dx += Math.max(1, Math.floor(ring / 2))) {
+        for (let dz = -ring; dz <= ring; dz += Math.max(1, Math.floor(ring / 2))) {
+          const list = this.brickGrid.get(this._gridKey(baseCx + dx, baseCz + dz));
+          if (!list || list.length === 0) continue;
+          for (let k = list.length - 1; k >= 0; k--) {
+            const b = this.bricks[list[k]];
+            if (b && b.state === 0) return { x: b.x, z: b.z };
+          }
+        }
+      }
+    }
+    // Fallback ligero: buscar cualquier ladrillo activo restante
+    for (let i = 0; i < this.bricks.length; i += Math.max(1, Math.floor(this.bricks.length / 80))) {
+      const b = this.bricks[i];
+      if (b && b.state === 0) return { x: b.x, z: b.z };
+    }
+    return null;
+  }
+
+  // Recogida espacial alrededor de un punto (usada por Robots y Red de Succión)
+  collectBricksNearPoint(x, z, radius, maxLogicalTake, spawnParticles = false) {
+    const empty = { logicalCount: 0, visualCount: 0, colorCounts: [0, 0, 0, 0, 0, 0, 0, 0], specials: { silver: 0, gold: 0, rainbow: 0 } };
+    if (maxLogicalTake <= 0 || this.remainingBricks <= 0) return empty;
+
+    const rSq = radius * radius;
+    const minCx = Math.floor((x - radius) / this.gridCellSize);
+    const maxCx = Math.floor((x + radius) / this.gridCellSize);
+    const minCz = Math.floor((z - radius) / this.gridCellSize);
+    const maxCz = Math.floor((z + radius) / this.gridCellSize);
+
+    const maxVisual = Math.max(1, Math.ceil(maxLogicalTake / this.unitWeight));
+    const picked = [];
+
+    outer: for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const list = this.brickGrid.get(this._gridKey(cx, cz));
+        if (!list || list.length === 0) continue;
+        for (let k = list.length - 1; k >= 0; k--) {
+          const idx = list[k];
+          const b = this.bricks[idx];
+          if (b.state !== 0) {
+            list[k] = list[list.length - 1];
+            list.pop();
+            continue;
+          }
+          const dx = b.x - x;
+          const dz = b.z - z;
+          if (dx * dx + dz * dz <= rSq) {
+            picked.push(idx);
+            if (picked.length >= maxVisual) break outer;
+          }
+        }
+      }
+    }
+
+    if (picked.length === 0) return empty;
+
+    const dirtyChunks = new Set();
+    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const colorCounts = [0, 0, 0, 0, 0, 0, 0, 0];
+    const specials = { silver: 0, gold: 0, rainbow: 0 };
+
+    for (let k = 0; k < picked.length; k++) {
+      const b = this.bricks[picked[k]];
+      b.state = 1;
+      colorCounts[b.colorIdx] += Math.round(this.unitWeight);
+      if (b.specialType) {
+        specials[b.specialType]++;
+        this._removeSpecialBeacon(b.i);
+      }
+      const chunkMesh = this.chunkMeshes[b.chunkId];
+      if (chunkMesh) {
+        chunkMesh.setMatrixAt(b.localIdx, zeroMat);
+        dirtyChunks.add(b.chunkId);
+      }
+      if (spawnParticles && k < 2) this._spawnParticles(b.x, b.y + 0.08, b.z, b.colorHex, 1);
+    }
+
+    for (const cid of dirtyChunks) {
+      this.chunkMeshes[cid].instanceMatrix.needsUpdate = true;
+    }
+
+    this.remainingVisualBricks = Math.max(0, this.remainingVisualBricks - picked.length);
+    const logicalCount = this.remainingVisualBricks === 0
+      ? this.remainingBricks
+      : Math.min(this.remainingBricks, Math.max(1, Math.round(picked.length * this.unitWeight)));
+    this.remainingBricks = Math.max(0, this.remainingBricks - logicalCount);
+
+    return { logicalCount, visualCount: picked.length, colorCounts, specials };
   }
 
   // --- MESA DE MONTAJE: SIN PARPADEO Y CON ANIMACIÓN REAL DE BLOQUES VOLANDO A LA FIGURA ---
@@ -1976,6 +2270,29 @@ export class World {
       const t = performance.now() * 0.0025;
       this.minifigGroup.rotation.y = t;
       this.minifigGroup.position.y = Math.sin(t * 1.6) * 0.06;
+    }
+
+    // Animar props de las zonas nuevas (tambores, brazos robóticos, nubes, monorraíl)
+    if (this.animatedProps.length > 0) {
+      const t = performance.now() * 0.001;
+      for (const p of this.animatedProps) {
+        if (p.type === 'spinX') p.mesh.rotation.x += dt * p.speed;
+        else if (p.type === 'oscillateY') p.mesh.rotation.y = p.base + Math.sin(t * p.speed) * p.amp;
+        else if (p.type === 'driftX') {
+          p.mesh.position.x += dt * p.speed;
+          if (p.mesh.position.x > p.limit) p.mesh.position.x = -p.limit;
+        }
+      }
+    }
+
+    // Animación sutil de piezas arcoíris en el suelo
+    if (this.specialBeacons.size > 0) {
+      const hue = (performance.now() * 0.00025) % 1;
+      for (const beam of this.specialBeacons.values()) {
+        if (beam.userData.specialType === 'rainbow') {
+          beam.material.color.setHSL(hue, 0.85, 0.62);
+        }
+      }
     }
 
     if (this.radarActive) {

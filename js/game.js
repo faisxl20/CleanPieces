@@ -1,4 +1,51 @@
-import { ROOMS, TOOLS, CHAR_UPGRADES, FIGURES, rollBlessings } from './data.js';
+import {
+  ROOMS,
+  TOOLS,
+  CHAR_UPGRADES,
+  FIGURES,
+  ROBOTS,
+  MACHINERY,
+  SPECIAL_BRICKS,
+  rollBlessings,
+} from './data.js';
+import {
+  hasBlessing,
+  getToolLevel,
+  getRobotCount,
+  getRobotLevel,
+  getMachineryLevel,
+  getPrice,
+  canAffordSpecial,
+  spendSpecial,
+  getToolStats,
+  getMoveSpeed,
+  getBuildRate,
+  getBoxValuePerBrick,
+  getFigureMultiplier,
+  getFigurePayout,
+  getSpecialChance,
+  getPrestigeBonuses,
+  calculatePrestigeGain,
+} from './economy.js';
+import {
+  createDefaultState,
+  saveGame,
+  loadGame,
+  hasSavedGame,
+  clearSave,
+  exportSaveString,
+  importSaveString,
+} from './save.js';
+import {
+  MAIN_MISSIONS,
+  SECONDARY_MISSIONS,
+  CHALLENGE_TEMPLATES,
+  getActiveMainMission,
+  startChallengeInstance,
+} from './missions.js';
+import { getCollectionSummary, FigureViewer3D } from './collections.js';
+import { AutomationSystem } from './automation.js';
+import { SpecialRewardNotifier } from './notifications.js';
 import { World } from './world.js';
 
 class SoundFX {
@@ -39,6 +86,11 @@ class SoundFX {
     this.tone(base, 0.05, 'triangle', 0.068, base * 1.28);
   }
 
+  special() {
+    this.tone(880, 0.1, 'sine', 0.09, 1320);
+    setTimeout(() => this.tone(1320, 0.16, 'triangle', 0.08, 1760), 70);
+  }
+
   snap() {
     this.tone(680 + Math.random() * 140, 0.042, 'square', 0.038, 960);
   }
@@ -76,13 +128,17 @@ const TOOL_ICONS = {
   escoba: `<svg viewBox="0 0 24 24" fill="none" stroke="#1E2229" stroke-width="2" stroke-linecap="round"><path d="M16 3l-6 11"/><path d="M5 17l7-3 4 5-10 2-1-4z" fill="#F5C400"/></svg>`,
   aspiradora_mano: `<svg viewBox="0 0 24 24" fill="none" stroke="#1E2229" stroke-width="2"><rect x="8" y="8" width="11" height="8" rx="3" fill="#F5C400"/><path d="M8 12H3l2-3"/></svg>`,
   aspiradora_industrial: `<svg viewBox="0 0 24 24" fill="none" stroke="#1E2229" stroke-width="2"><rect x="4" y="6" width="12" height="11" rx="2" fill="#F5C400"/><circle cx="7" cy="19" r="2" fill="#1E2229"/><circle cx="14" cy="19" r="2" fill="#1E2229"/><path d="M16 10h4v7"/></svg>`,
+  canon_magnetico: `<svg viewBox="0 0 24 24" fill="none" stroke="#1E2229" stroke-width="2"><rect x="4" y="8" width="12" height="8" rx="2" fill="#22D3EE"/><path d="M16 9l5-2v10l-5-2"/></svg>`,
+  colector_orbital: `<svg viewBox="0 0 24 24" fill="none" stroke="#1E2229" stroke-width="2"><circle cx="12" cy="12" r="5" fill="#E86A17"/><path d="M3 12h4m10 0h4M12 3v4m0 10v4"/></svg>`,
 };
 
 class LegoCleanGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.world = new World(this.canvas);
+    this.automation = new AutomationSystem(this.world);
     this.sfx = new SoundFX();
+    this.viewer3D = null;
 
     this.el = {
       hud: document.getElementById('hud'),
@@ -91,6 +147,16 @@ class LegoCleanGame {
       roomBar: document.getElementById('hud-room-bar'),
       roomCount: document.getElementById('hud-room-count'),
       roomPct: document.getElementById('hud-room-pct'),
+      missionMini: document.getElementById('hud-mission-mini'),
+      missionTag: document.getElementById('hud-mission-tag'),
+      missionTitle: document.getElementById('hud-mission-title'),
+      missionProg: document.getElementById('hud-mission-prog'),
+      missionSub: document.getElementById('hud-mission-sub'),
+      feverPill: document.getElementById('hud-fever-pill'),
+      feverTime: document.getElementById('hud-fever-time'),
+      spSilver: document.getElementById('hud-sp-silver'),
+      spGold: document.getElementById('hud-sp-gold'),
+      spRainbow: document.getElementById('hud-sp-rainbow'),
       money: document.getElementById('hud-money'),
       blessingPill: document.getElementById('hud-blessing-pill'),
       blessingName: document.getElementById('hud-blessing-name'),
@@ -114,7 +180,9 @@ class LegoCleanGame {
       figCount: document.getElementById('hud-figure-count'),
       figValue: document.getElementById('hud-figure-value'),
       toasts: document.getElementById('toast-stack'),
+      specialToasts: document.getElementById('special-toast-stack'),
       title: document.getElementById('screen-title'),
+      btnContinue: document.getElementById('btn-continue'),
       shopModal: document.getElementById('modal-shop'),
       shopBadge: document.getElementById('shop-badge'),
       shopTitle: document.getElementById('shop-title'),
@@ -122,6 +190,18 @@ class LegoCleanGame {
       shopNotice: document.getElementById('shop-quick-notice'),
       shopTabs: document.getElementById('shop-tabs'),
       shopBody: document.getElementById('shop-body'),
+      missionsModal: document.getElementById('modal-missions'),
+      missionsTabs: document.getElementById('missions-tabs'),
+      missionsBody: document.getElementById('missions-body'),
+      collectionsModal: document.getElementById('modal-collections'),
+      collectionsList: document.getElementById('collections-list'),
+      viewerCanvas: document.getElementById('collection-viewer-canvas'),
+      viewerName: document.getElementById('viewer-fig-name'),
+      viewerSub: document.getElementById('viewer-fig-sub'),
+      viewerDesc: document.getElementById('viewer-fig-desc'),
+      prestigeModal: document.getElementById('modal-prestige'),
+      prestigeBody: document.getElementById('prestige-body'),
+      btnOpenPrestige: document.getElementById('btn-open-prestige'),
       figureModal: document.getElementById('modal-figure'),
       figureGrid: document.getElementById('figure-grid'),
       figureMultLabel: document.getElementById('figure-mult-label'),
@@ -136,84 +216,160 @@ class LegoCleanGame {
     };
 
     this.mode = 'title';
+    this.specialNotifier = new SpecialRewardNotifier(this.el.specialToasts);
+    this.specialSoundCooldown = 0;
     this.keys = {};
     this.mouseDown = false;
     this.pointerLocked = false;
-    this.sensitivity = 1.0;
     this.pickupCooldown = 0;
     this.autoMagnetCooldown = 0;
     this.passiveCartCooldown = 0;
     this.buildAccum = 0;
     this.snapSoundCooldown = 0;
+    this.autosaveTimer = 0;
     this.shopMode = 'physical';
     this.shopTab = 'tools';
+    this.missionTab = 'main';
     this.nearestStation = null;
     this.steppingRoom = false;
 
-    this._resetState();
+    this.state = createDefaultState();
     this._bindEvents();
 
-    this.world.loadRoom(ROOMS[0], false, ROOMS[1], false);
+    if (hasSavedGame()) {
+      this.el.btnContinue.classList.remove('hidden');
+    }
 
+    this.world.loadRoom(ROOMS[0], false, ROOMS[1], false, 0, 0);
     this.lastTime = performance.now();
     requestAnimationFrame((t) => this._loop(t));
   }
 
-  _resetState() {
-    this.state = {
-      roomIndex: 0,
-      money: 0,
-      totalMoneyEarned: 0,
-      carried: 0,
-      equippedTool: 'mano',
-      ownedTools: { mano: true },
-      toolUpgrades: {},
-      charUpgrades: {
-        moveSpeed: 0,
-        buildSpeed: 0,
-        reach: 0,
-        boxBonus: 0,
-        figureBonus: 0,
-        doubleSnap: 0,
-      },
-      activeFigure: null,
-      figuresCompleted: 0,
-      totalBricksCleaned: 0,
-      goldenRoomIndex: Math.floor(Math.random() * ROOMS.length),
-      goldenFound: false,
-      blessing: null,
-      roomUnlockedAnnounced: false,
-      startTime: performance.now(),
-    };
+  _applySettings() {
+    document.getElementById('opt-sens').value = String(this.state.settings.sensitivity);
+    document.getElementById('opt-sound').checked = this.state.settings.sound;
+    document.getElementById('opt-quality').value = this.state.settings.quality;
+    this.sfx.enabled = this.state.settings.sound;
+    this.world.setQuality(this.state.settings.quality);
+  }
+
+  _persistSave() {
+    const room = ROOMS[this.state.roomIndex];
+    if (room && this.mode !== 'title') {
+      const cleaned = Math.max(0, (this.world.totalBricks || room.brickCount) - this.world.remainingBricks);
+      this.state.roomProgress[room.id] = {
+        cleaned,
+        total: room.brickCount,
+        completed: this.world.remainingBricks === 0 || Boolean(this.state.roomProgress[room.id]?.completed),
+      };
+    }
+    saveGame(this.state);
   }
 
   _bindEvents() {
-    document.getElementById('btn-play').addEventListener('click', () => this.startNewRun());
-    document.getElementById('btn-new-run').addEventListener('click', () => this.startNewRun());
-    document.getElementById('btn-restart-pause').addEventListener('click', () => this.startNewRun());
+    this.el.btnContinue.addEventListener('click', () => this.continueSavedRun());
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (hasSavedGame() && !confirm('¿Iniciar una nueva partida? Se sobrescribirá el guardado actual.')) return;
+      this.startNewRun();
+    });
+    document.getElementById('btn-new-run').addEventListener('click', () => {
+      if (!confirm('¿Empezar una nueva partida desde cero?')) return;
+      this.startNewRun();
+    });
+    document.getElementById('btn-keep-playing').addEventListener('click', () => {
+      this.el.victoryScreen.classList.add('hidden');
+      this.resumePlay();
+    });
+    document.getElementById('btn-restart-pause').addEventListener('click', () => {
+      if (!confirm('¿Reiniciar la partida y borrar el progreso actual?')) return;
+      this.startNewRun();
+    });
+
     document.getElementById('btn-resume').addEventListener('click', () => this.resumePlay());
     document.getElementById('btn-close-shop').addEventListener('click', () => this.resumePlay());
+    document.getElementById('btn-close-missions').addEventListener('click', () => this.resumePlay());
+    document.getElementById('btn-close-collections').addEventListener('click', () => this.resumePlay());
+    document.getElementById('btn-close-prestige').addEventListener('click', () => this.resumePlay());
     document.getElementById('btn-close-figure').addEventListener('click', () => this.resumePlay());
     document.getElementById('btn-open-admin').addEventListener('click', () => this._openAdminModal());
     document.getElementById('btn-close-admin').addEventListener('click', () => this.resumePlay());
+    this.el.btnOpenPrestige.addEventListener('click', () => this._openPrestigeModal());
+    document.getElementById('btn-confirm-prestige').addEventListener('click', () => this._executePrestige());
 
+    // Exportar / Importar guardado
+    document.getElementById('btn-export-save').addEventListener('click', () => {
+      this._persistSave();
+      const json = exportSaveString(this.state);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cleanpieces_save_${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this._toast('Guardado exportado como archivo JSON.', 'good');
+    });
+
+    document.getElementById('btn-import-save').addEventListener('click', () => {
+      const pasted = prompt('Pega aquí el contenido JSON de tu archivo de guardado:');
+      if (!pasted) return;
+      try {
+        const imported = importSaveString(pasted);
+        this.state = imported;
+        saveGame(this.state);
+        this._applySettings();
+        this._loadRoom(this.state.roomIndex, false, true);
+        this._toast('Guardado importado correctamente.', 'gold');
+        this.resumePlay();
+      } catch {
+        this._toast('Error: el texto pegado no es un guardado válido.', 'warn');
+      }
+    });
+
+    // Panel Admin (F2)
     document.getElementById('adm-money-25k').addEventListener('click', () => {
       this._addMoney(25000);
       this.sfx.cash();
       this._updateHUD();
       this._toast('[ADMIN] +$25.000', 'gold');
     });
-    document.getElementById('adm-money-250k').addEventListener('click', () => {
-      this._addMoney(250000);
+    document.getElementById('adm-money-500k').addEventListener('click', () => {
+      this._addMoney(500000);
       this.sfx.cash();
       this._updateHUD();
-      this._toast('[ADMIN] +$250.000', 'gold');
+      this._toast('[ADMIN] +$500.000', 'gold');
+    });
+    document.getElementById('adm-money-5m').addEventListener('click', () => {
+      this._addMoney(5000000);
+      this.sfx.cash();
+      this._updateHUD();
+      this._toast('[ADMIN] +$5.000.000', 'gold');
     });
     document.getElementById('adm-unlock-tools').addEventListener('click', () => {
       for (const t of TOOLS) this.state.ownedTools[t.id] = true;
-      this._equipTool('aspiradora_industrial');
+      this._equipTool('colector_orbital');
       this.sfx.fanfare();
-      this._toast('[ADMIN] Todas las herramientas desbloqueadas (teclas 1-5)', 'gold');
+      this._toast('[ADMIN] 7 herramientas desbloqueadas (teclas 1-7)', 'gold');
+    });
+    document.getElementById('adm-add-special').addEventListener('click', () => {
+      this.state.specialBricks.silver += 20;
+      this.state.specialBricks.gold += 20;
+      this.state.specialBricks.rainbow += 20;
+      this.state.specialStats.silver += 20;
+      this.state.specialStats.gold += 20;
+      this.state.specialStats.rainbow += 20;
+      this.sfx.special();
+      this._updateHUD();
+      this._toast('[ADMIN] +20 Plateadas, Doradas y Arcoíris', 'gold');
+    });
+    document.getElementById('adm-spawn-auto').addEventListener('click', () => {
+      this.state.robots.compact.count = Math.max(1, this.state.robots.compact.count);
+      this.state.robots.sorter.count = Math.max(1, this.state.robots.sorter.count);
+      this.state.robots.industrial.count = Math.max(1, this.state.robots.industrial.count);
+      for (const m of MACHINERY) this.state.machinery[m.id] = Math.max(1, this.state.machinery[m.id]);
+      this.automation.syncWithState(this.state);
+      this.sfx.fanfare();
+      this._toast('[ADMIN] Robots y maquinaria desplegados en sala', 'gold');
     });
     document.getElementById('adm-open-door').addEventListener('click', () => {
       this.world.forceOpenExitDoor();
@@ -223,6 +379,7 @@ class LegoCleanGame {
     });
     document.getElementById('adm-clear-room').addEventListener('click', () => {
       this.world.remainingBricks = 0;
+      this.world.remainingVisualBricks = 0;
       for (const m of this.world.chunkMeshes) if (m) m.visible = false;
       this.world.forceOpenExitDoor();
       this._updateHUD();
@@ -235,19 +392,56 @@ class LegoCleanGame {
       this.sfx.golden();
       this._openBlessingModal();
     });
+    document.getElementById('adm-prestige').addEventListener('click', () => {
+      this.state.maxRoomUnlocked = Math.max(this.state.maxRoomUnlocked, 6);
+      this.el.adminModal.classList.add('hidden');
+      this._openPrestigeModal();
+    });
+    document.getElementById('adm-complete-figs').addEventListener('click', () => {
+      const sample = ['patito', 'coche', 'casa_arbol', 'perro_robot', 'trex'];
+      for (const id of sample) this.state.completedFigures[id] = (this.state.completedFigures[id] || 0) + 1;
+      this.state.figuresCompleted += 5;
+      this._checkMissions();
+      this.sfx.fanfare();
+      this._toast('[ADMIN] 5 figuras añadidas a colecciones (pulsa C)', 'gold');
+    });
+    document.getElementById('adm-clear-save').addEventListener('click', () => {
+      clearSave();
+      this._toast('[ADMIN] Guardado local eliminado', 'warn');
+    });
 
+    // Ajustes en pausa
     document.getElementById('opt-sens').addEventListener('input', (e) => {
-      this.sensitivity = parseFloat(e.target.value);
+      this.state.settings.sensitivity = parseFloat(e.target.value);
     });
     document.getElementById('opt-sound').addEventListener('change', (e) => {
+      this.state.settings.sound = e.target.checked;
       this.sfx.enabled = e.target.checked;
     });
+    document.getElementById('opt-quality').addEventListener('change', (e) => {
+      this.state.settings.quality = e.target.value;
+      this.world.setQuality(e.target.value);
+      this._persistSave();
+    });
 
+    // Pestañas tienda y misiones
     this.el.shopTabs.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.shopTab = btn.dataset.tab;
         this._renderShop();
       });
+    });
+    this.el.missionsTabs.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.missionTab = btn.dataset.mtab;
+        this._renderMissions();
+      });
+    });
+
+    // Guardado seguro al cambiar de pestaña o cerrar navegador
+    window.addEventListener('beforeunload', () => this._persistSave());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.mode !== 'title') this._persistSave();
     });
 
     document.addEventListener('pointerlockchange', () => {
@@ -262,11 +456,8 @@ class LegoCleanGame {
     this.canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       if (this.mode === 'playing') {
-        if (!this.pointerLocked) {
-          this.canvas.requestPointerLock();
-        } else {
-          this.mouseDown = true;
-        }
+        if (!this.pointerLocked) this.canvas.requestPointerLock();
+        else this.mouseDown = true;
       }
     });
 
@@ -276,53 +467,18 @@ class LegoCleanGame {
 
     window.addEventListener('mousemove', (e) => {
       if (this.mode === 'playing' && this.pointerLocked) {
-        this.world.rotateLook(e.movementX, e.movementY, this.sensitivity);
+        this.world.rotateLook(e.movementX, e.movementY, this.state.settings.sensitivity);
       }
     });
 
     window.addEventListener('keydown', (e) => {
       const code = e.code;
 
-      // ATAJOS DE ADMINISTRADOR OCULTOS (evitan colisiones con atajos de navegador)
       if (this.mode === 'playing' || this.mode === 'modal' || this.mode === 'pause') {
         if (code === 'F2') {
           e.preventDefault();
           if (!this.el.adminModal.classList.contains('hidden')) this.resumePlay();
           else this._openAdminModal();
-          return;
-        }
-        // Siguiente sala: F8 o Alt+N o Ctrl+Shift+FlechaDerecha
-        if (code === 'F8' || (e.altKey && code === 'KeyN') || (e.ctrlKey && e.shiftKey && code === 'ArrowRight')) {
-          e.preventDefault();
-          const next = (this.state.roomIndex + 1) % ROOMS.length;
-          this._loadRoom(next, true);
-          this._toast(`[ADMIN] Sala -> ${ROOMS[next].name}`, 'gold');
-          return;
-        }
-        // Sala anterior: F7 o Alt+P o Ctrl+Shift+FlechaIzquierda
-        if (code === 'F7' || (e.altKey && code === 'KeyP') || (e.ctrlKey && e.shiftKey && code === 'ArrowLeft')) {
-          e.preventDefault();
-          const prev = (this.state.roomIndex - 1 + ROOMS.length) % ROOMS.length;
-          this._loadRoom(prev, true);
-          this._toast(`[ADMIN] Sala -> ${ROOMS[prev].name}`, 'gold');
-          return;
-        }
-        // Dinero extra de prueba: F9 o Alt+M
-        if (code === 'F9' || (e.altKey && code === 'KeyM')) {
-          e.preventDefault();
-          this._addMoney(25000);
-          this.sfx.cash();
-          this._updateHUD();
-          if (!this.el.shopModal.classList.contains('hidden')) this._renderShop();
-          this._toast('[ADMIN] +$25.000 añadidos', 'gold');
-          return;
-        }
-        // Abrir puerta directamente para probar el paso físico: F6 o Alt+O
-        if (code === 'F6' || (e.altKey && code === 'KeyO')) {
-          e.preventDefault();
-          this.world.forceOpenExitDoor();
-          this.sfx.doorOpen();
-          this._toast('[ADMIN] Puerta de salida desbloqueada y abierta', 'gold');
           return;
         }
       }
@@ -333,17 +489,23 @@ class LegoCleanGame {
         if (code === 'KeyB') {
           e.preventDefault();
           this._openShop('quick');
+        } else if (code === 'KeyM') {
+          e.preventDefault();
+          this._openMissionsModal();
+        } else if (code === 'KeyC') {
+          e.preventDefault();
+          this._openCollectionsModal();
         } else if (code === 'KeyE' && !e.repeat) {
           e.preventDefault();
           this._handleInteractTap();
-        } else if (code >= 'Digit1' && code <= 'Digit5') {
+        } else if (code >= 'Digit1' && code <= 'Digit7') {
           const idx = parseInt(code.slice(-1), 10) - 1;
           const tool = TOOLS[idx];
           if (tool && this.state.ownedTools[tool.id]) {
             this._equipTool(tool.id);
           }
         }
-      } else if (this.mode === 'modal' && (code === 'Escape' || code === 'KeyB')) {
+      } else if (this.mode === 'modal' && (code === 'Escape' || code === 'KeyB' || code === 'KeyM' || code === 'KeyC')) {
         if (!this.el.blessingModal.classList.contains('hidden')) return;
         e.preventDefault();
         this.resumePlay();
@@ -358,31 +520,72 @@ class LegoCleanGame {
     });
   }
 
+  continueSavedRun() {
+    const loaded = loadGame();
+    if (!loaded) {
+      this.startNewRun();
+      return;
+    }
+    this.state = loaded;
+    this._applySettings();
+    this._hideAllOverlays();
+    this.el.hud.classList.remove('hidden');
+    this._loadRoom(this.state.roomIndex, false, true);
+    this._toast('Partida cargada automáticamente.', 'good');
+    this.resumePlay();
+  }
+
   startNewRun() {
-    this._resetState();
+    clearSave();
+    this.state = createDefaultState();
+    this._applySettings();
+    this._hideAllOverlays();
+    this.el.hud.classList.remove('hidden');
+    this._loadRoom(0, false, false);
+    this.specialNotifier.clear();
+    this._persistSave();
+    this.resumePlay();
+  }
+
+  _hideAllOverlays() {
     this.el.title.classList.add('hidden');
     this.el.victoryScreen.classList.add('hidden');
     this.el.pauseModal.classList.add('hidden');
     this.el.shopModal.classList.add('hidden');
+    this.el.missionsModal.classList.add('hidden');
+    this.el.collectionsModal.classList.add('hidden');
+    this.el.prestigeModal.classList.add('hidden');
     this.el.figureModal.classList.add('hidden');
     this.el.blessingModal.classList.add('hidden');
-    this.el.hud.classList.remove('hidden');
-
-    this._loadRoom(0, false);
-    this.resumePlay();
+    this.el.adminModal.classList.add('hidden');
+    if (this.viewer3D) this.viewer3D.stop();
   }
 
-  _loadRoom(index, enteredFromDoor = false) {
+  _loadRoom(index, enteredFromDoor = false, restoreProgress = false) {
     this.state.roomIndex = index;
-    this.state.activeFigure = null;
+    this.specialNotifier.clear();
+    this.state.maxRoomUnlocked = Math.max(this.state.maxRoomUnlocked || 0, index);
+    if (!restoreProgress) this.state.activeFigure = null;
     this.state.roomUnlockedAnnounced = false;
+
     const room = ROOMS[index];
     const nextRoom = ROOMS[index + 1] || null;
     const hasGolden = !this.state.goldenFound && this.state.goldenRoomIndex === index;
+    const savedProg = restoreProgress && this.state.roomProgress[room.id] ? this.state.roomProgress[room.id].cleaned : 0;
 
-    this.world.loadRoom(room, hasGolden, nextRoom, enteredFromDoor);
+    this.world.loadRoom(room, hasGolden, nextRoom, enteredFromDoor, savedProg, index);
     this.world.setTool(this.state.equippedTool);
+
+    if (restoreProgress && this.state.activeFigure && FIGURES[this.state.activeFigure.id]) {
+      this.world.setActiveFigure(this.state.activeFigure.id);
+      const fig = FIGURES[this.state.activeFigure.id];
+      this.world.updateFigureProgress(this.state.activeFigure.built / fig.cost);
+    }
+
+    this.automation.syncWithState(this.state);
+    this._checkMissions();
     this._updateHUD();
+    this._persistSave();
 
     if (enteredFromDoor) {
       setTimeout(() => this.sfx.doorClose(), 260);
@@ -391,7 +594,12 @@ class LegoCleanGame {
 
   _crossIntoNextRoom() {
     if (this.steppingRoom) return;
+    const currRoom = ROOMS[this.state.roomIndex];
+    this.state.roomProgress[currRoom.id] = { cleaned: currRoom.brickCount, total: currRoom.brickCount, completed: true };
+
     if (this.state.roomIndex >= ROOMS.length - 1) {
+      this._checkMissions();
+      this._persistSave();
       this._openVictory();
       return;
     }
@@ -399,7 +607,7 @@ class LegoCleanGame {
     this.steppingRoom = true;
     this.el.stepFade.classList.add('on');
     setTimeout(() => {
-      this._loadRoom(this.state.roomIndex + 1, true);
+      this._loadRoom(this.state.roomIndex + 1, true, false);
       setTimeout(() => {
         this.el.stepFade.classList.remove('on');
         this.steppingRoom = false;
@@ -408,11 +616,7 @@ class LegoCleanGame {
   }
 
   resumePlay() {
-    this.el.shopModal.classList.add('hidden');
-    this.el.figureModal.classList.add('hidden');
-    this.el.blessingModal.classList.add('hidden');
-    this.el.pauseModal.classList.add('hidden');
-    this.el.adminModal.classList.add('hidden');
+    this._hideAllOverlays();
     this.mode = 'playing';
     this.keys = {};
     this.mouseDown = false;
@@ -421,16 +625,16 @@ class LegoCleanGame {
   }
 
   _openPause() {
+    this._persistSave();
     this.mode = 'pause';
+    this.el.btnOpenPrestige.classList.toggle('hidden', (this.state.maxRoomUnlocked || 0) < 6);
     this.el.pauseModal.classList.remove('hidden');
   }
 
   _openAdminModal() {
     this.mode = 'modal';
     if (document.pointerLockElement) document.exitPointerLock();
-    this.el.pauseModal.classList.add('hidden');
-    this.el.shopModal.classList.add('hidden');
-    this.el.figureModal.classList.add('hidden');
+    this._hideAllOverlays();
 
     this.el.adminRoomsGrid.innerHTML = '';
     ROOMS.forEach((room, idx) => {
@@ -439,8 +643,8 @@ class LegoCleanGame {
       btn.className = `btn sm ${isCurr ? 'blue' : 'secondary'}`;
       btn.textContent = `${room.step} · ${room.name}${isCurr ? ' (actual)' : ''}`;
       btn.onclick = () => {
-        this._loadRoom(idx, true);
-        this._toast(`[ADMIN] Sala -> ${room.name}`, 'gold');
+        this._loadRoom(idx, true, false);
+        this._toast(`[ADMIN] Zona -> ${room.name}`, 'gold');
         this.resumePlay();
       };
       this.el.adminRoomsGrid.appendChild(btn);
@@ -449,111 +653,9 @@ class LegoCleanGame {
     this.el.adminModal.classList.remove('hidden');
   }
 
-  _hasBlessing(id) {
-    return this.state.blessing && this.state.blessing.id === id;
-  }
-
-  _getToolLevel(toolId, upgId) {
-    return this.state.toolUpgrades[`${toolId}:${upgId}`] || 0;
-  }
-
-  _getPrice(basePrice) {
-    return this._hasBlessing('descuento') ? Math.max(1, Math.round(basePrice * 0.7)) : basePrice;
-  }
-
-  _getCurrentToolStats() {
-    const t = TOOLS.find((x) => x.id === this.state.equippedTool);
-    const capLv = this._getToolLevel(t.id, 'cap');
-    const secUpg = t.upgrades[1];
-    const secLv = this._getToolLevel(t.id, secUpg.id);
-    const specUpg = t.upgrades[2];
-    const specLv = this._getToolLevel(t.id, specUpg.id);
-
-    let cap = t.baseCap + capLv * t.upgrades[0].perLevel;
-    if (this._hasBlessing('bolsillos')) cap *= 2;
-    if (this._hasBlessing('arquitecto')) cap *= 3;
-
-    const charReachMult = 1 + this.state.charUpgrades.reach * 0.18;
-    const blessReachMult = this._hasBlessing('iman') ? 1.5 : 1;
-
-    let reach = t.baseReach * charReachMult * blessReachMult;
-    let radius = t.baseRadius * charReachMult * blessReachMult;
-    let batch = t.baseBatch;
-    let cooldown = t.baseCooldown;
-    let coneDotMin = 0.25;
-
-    if (secUpg.id === 'speed') {
-      cooldown = t.baseCooldown / (1 + secLv * secUpg.perLevel);
-    } else {
-      batch += secLv * secUpg.perLevel;
-      radius *= 1 + secLv * 0.18;
-      reach *= 1 + secLv * 0.12;
-    }
-
-    if (t.id === 'escoba' && specLv > 0) {
-      cooldown *= Math.pow(0.85, specLv);
-    }
-    if (t.id === 'aspiradora_mano' && specLv > 0) {
-      radius *= 1 + specLv * 0.28;
-      coneDotMin = Math.max(-0.1, 0.25 - specLv * 0.1);
-    }
-
-    return { tool: t, cap: Math.round(cap), reach, radius, batch, cooldown, coneDotMin, specLv };
-  }
-
-  _getMoveSpeed(isUsingTool = false) {
-    let sp = 4.9 * (1 + this.state.charUpgrades.moveSpeed * 0.16);
-    if (this.state.equippedTool === 'escoba' && isUsingTool) {
-      sp *= 1 + this._getToolLevel('escoba', 'momentum') * 0.1;
-    }
-    if (this.state.equippedTool === 'aspiradora_industrial') {
-      sp *= 1 + this._getToolLevel('aspiradora_industrial', 'turbo_cart') * 0.12;
-    }
-    if (this._hasBlessing('botas')) sp *= 1.45;
-    if (this._hasBlessing('arquitecto')) sp *= 2.0;
-    return sp;
-  }
-
-  _getBuildRate() {
-    // Escala fluida para 100.000 piezas totales (de ~50/s en Habitación hasta ~950/s en Fábrica)
-    const roomScale = [1, 3.4, 9.5, 22][this.state.roomIndex] || 1;
-    let rate = 45 * roomScale * (1 + this.state.charUpgrades.buildSpeed * 0.35);
-    if (this._hasBlessing('maestro')) rate *= 2;
-    if (this._hasBlessing('arquitecto')) rate *= 2;
-    return rate;
-  }
-
-  _getBoxValuePerBrick() {
-    const room = ROOMS[this.state.roomIndex];
-    let v = room.brickValue;
-    v *= 1 + this.state.charUpgrades.boxBonus * 0.15;
-    if (this.state.equippedTool === 'mano') {
-      v *= 1 + this._getToolLevel('mano', 'precision') * 0.14;
-    } else if (this.state.equippedTool === 'cubo') {
-      v *= 1 + this._getToolLevel('cubo', 'sort') * 0.15;
-    }
-    if (this._hasBlessing('caja_oro')) v *= 1.6;
-    if (this._hasBlessing('radar')) v *= 1.25;
-    if (this._hasBlessing('arquitecto')) v *= 2.0;
-    return v;
-  }
-
-  _getFigureMultiplier() {
-    let mult = 2.5 + this.state.charUpgrades.figureBonus * 0.25;
-    if (this._hasBlessing('coleccionista')) mult += 1.0;
-    return Number(mult.toFixed(2));
-  }
-
-  _getFigurePayout(fig) {
-    const room = ROOMS[this.state.roomIndex];
-    let payout = fig.cost * room.brickValue * this._getFigureMultiplier();
-    if (this._hasBlessing('radar')) payout *= 1.25;
-    if (this._hasBlessing('arquitecto')) payout *= 2.0;
-    return Math.round(payout);
-  }
-
   _addMoney(amount) {
     const rounded = Math.round(amount);
+    if (rounded <= 0) return;
     this.state.money += rounded;
     this.state.totalMoneyEarned += rounded;
   }
@@ -567,6 +669,136 @@ class LegoCleanGame {
     this._updateHUD();
   }
 
+  _grantSpecialBrick(typeId, qty = 1, silent = false) {
+    if (qty <= 0 || !SPECIAL_BRICKS[typeId]) return;
+    const spec = SPECIAL_BRICKS[typeId];
+    this.state.specialBricks[typeId] = (this.state.specialBricks[typeId] || 0) + qty;
+    this.state.specialStats[typeId] = (this.state.specialStats[typeId] || 0) + qty;
+    const cashBonus = Math.round(qty * getBoxValuePerBrick(this.state) * spec.valueMult);
+    this._addMoney(cashBonus);
+
+    if (typeId === 'rainbow') {
+      this.state.feverTimer = Math.max(this.state.feverTimer || 0, spec.feverSeconds || 12);
+    }
+    if (!silent) {
+      if (this.specialSoundCooldown <= 0) {
+        this.sfx.special();
+        this.specialSoundCooldown = 0.35;
+      }
+      this.specialNotifier.record(typeId, qty, cashBonus, performance.now());
+    }
+  }
+
+  _processCollectedResult(res, sourceToolId = null, isRobot = false, isMachinery = false) {
+    if (!res || res.logicalCount <= 0) return;
+    const qty = res.logicalCount;
+    this.state.totalBricksCleaned += qty;
+    if (isRobot) this.state.robotBricksCleaned += qty;
+    if (isMachinery) this.state.machineryBricksCleaned += qty;
+    if (sourceToolId) {
+      this.state.toolCleaned[sourceToolId] = (this.state.toolCleaned[sourceToolId] || 0) + qty;
+    }
+
+    // Colores recogidos
+    const colorMult = sourceToolId === 'cubo' ? 1 + getToolLevel(this.state, 'cubo', 'sort') * 0.2 : 1;
+    for (let c = 0; c < 8; c++) {
+      if (res.colorCounts[c] > 0) {
+        this.state.colorCleaned[c] += Math.round(res.colorCounts[c] * colorMult);
+      }
+    }
+
+    // Desafío activo
+    const ch = this.state.missions.activeChallenge;
+    if (ch && !isRobot && !isMachinery) {
+      let gain = 0;
+      if (ch.rule === 'any') gain = qty;
+      else if (ch.rule === 'tool' && sourceToolId === ch.toolId) gain = qty;
+      else if (ch.rule === 'color' && ch.colorIdx >= 0) gain = Math.round(res.colorCounts[ch.colorIdx] * colorMult);
+      if (gain > 0) {
+        ch.current = Math.min(ch.goal, ch.current + gain);
+        if (ch.current >= ch.goal) this._completeActiveChallenge();
+      }
+    }
+
+    // Piezas especiales encontradas físicamente en el suelo
+    for (const typeId of ['silver', 'gold', 'rainbow']) {
+      if (res.specials[typeId] > 0) {
+        this._grantSpecialBrick(typeId, res.specials[typeId], isRobot || isMachinery);
+      }
+    }
+
+    // Sistema de probabilidad controlada + contador garantizado (pity sobre ladrillos físicos recogidos)
+    const visualQty = Math.max(1, res.visualCount || 1);
+    for (const typeId of ['silver', 'gold', 'rainbow']) {
+      const spec = SPECIAL_BRICKS[typeId];
+      if (this.state.roomIndex < spec.minRoomIndex) continue;
+      const pityThreshold = spec.pityEveryVisual || 100;
+      this.state.pityCounters[typeId] = (this.state.pityCounters[typeId] || 0) + visualQty;
+
+      if (this.state.pityCounters[typeId] >= pityThreshold) {
+        const guaranteed = Math.floor(this.state.pityCounters[typeId] / pityThreshold);
+        this.state.pityCounters[typeId] %= pityThreshold;
+        this._grantSpecialBrick(typeId, guaranteed, isRobot || isMachinery);
+      } else if (!isMachinery) {
+        const chance = getSpecialChance(this.state, typeId, sourceToolId || this.state.equippedTool);
+        if (chance > 0 && Math.random() < Math.min(0.28, chance * Math.min(3, Math.sqrt(visualQty)))) {
+          this.state.pityCounters[typeId] = 0;
+          this._grantSpecialBrick(typeId, 1, isRobot);
+        }
+      }
+    }
+
+    this._checkMissions();
+  }
+
+  _applyReward(reward, label) {
+    if (!reward) return;
+    if (reward.money) this._addMoney(reward.money);
+    if (reward.special) {
+      for (const [k, qty] of Object.entries(reward.special)) {
+        if (qty > 0) {
+          this.state.specialBricks[k] = (this.state.specialBricks[k] || 0) + qty;
+          this.state.specialStats[k] = (this.state.specialStats[k] || 0) + qty;
+        }
+      }
+    }
+    this.sfx.fanfare();
+    const parts = [];
+    if (reward.money) parts.push(`+${this._fmtMoney(reward.money)}`);
+    if (reward.special) {
+      for (const [k, qty] of Object.entries(reward.special)) {
+        if (qty > 0) parts.push(`+${qty} ${SPECIAL_BRICKS[k].name}`);
+      }
+    }
+    this._toast(`${label}: ${parts.join(' · ')}`, 'gold');
+  }
+
+  _checkMissions() {
+    for (const m of MAIN_MISSIONS) {
+      if (this.state.missions.completedMain[m.id]) continue;
+      if (m.progress(this.state) >= m.goal) {
+        this.state.missions.completedMain[m.id] = true;
+        this._applyReward(m.reward, `Misión completada · ${m.title}`);
+      }
+    }
+    for (const s of SECONDARY_MISSIONS) {
+      if (this.state.missions.completedSecondary[s.id]) continue;
+      if (s.progress(this.state) >= s.goal) {
+        this.state.missions.completedSecondary[s.id] = true;
+        this._applyReward(s.reward, `Objetivo secundario · ${s.title}`);
+      }
+    }
+  }
+
+  _completeActiveChallenge() {
+    const ch = this.state.missions.activeChallenge;
+    if (!ch) return;
+    this.state.missions.activeChallenge = null;
+    this.state.missions.challengesCompleted++;
+    this._applyReward(ch.reward, `${ch.name} superado`);
+    this._persistSave();
+  }
+
   _handleInteractTap() {
     if (!this.nearestStation) return;
     const type = this.nearestStation.type;
@@ -576,7 +808,7 @@ class LegoCleanGame {
         this._toast('No llevas piezas encima.', 'warn');
         return;
       }
-      const payout = Math.round(this.state.carried * this._getBoxValuePerBrick());
+      const payout = Math.round(this.state.carried * getBoxValuePerBrick(this.state));
       const qty = this.state.carried;
       this.state.carried = 0;
       this._addMoney(payout);
@@ -589,13 +821,21 @@ class LegoCleanGame {
       } else {
         const fig = FIGURES[this.state.activeFigure.id];
         if (this.state.activeFigure.built >= fig.cost) {
-          const payout = this._getFigurePayout(fig);
+          const payout = getFigurePayout(this.state, fig);
           this._addMoney(payout);
           this.state.figuresCompleted++;
+          this.state.completedFigures[fig.id] = (this.state.completedFigures[fig.id] || 0) + 1;
           this.state.activeFigure = null;
           this.world.clearFigure();
+          // Garantizar 1 pieza especial al completar figuras en salas avanzadas
+          if (this.state.roomIndex >= 4) this._grantSpecialBrick('rainbow', 1, true);
+          else if (this.state.roomIndex >= 2) this._grantSpecialBrick('gold', 1, true);
+          else if (this.state.roomIndex >= 1) this._grantSpecialBrick('silver', 1, true);
+
           this.sfx.fanfare();
           this._toast(`Figura vendida: ${fig.name} (+${this._fmtMoney(payout)})`, 'gold');
+          this._checkMissions();
+          this._persistSave();
           this._updateHUD();
         } else if (this.state.carried <= 0) {
           this._toast('Recoge piezas del suelo y mantén E aquí para montar.', 'warn');
@@ -610,7 +850,7 @@ class LegoCleanGame {
       this._openBlessingModal();
     } else if (type === 'door') {
       if (this.world.remainingBricks > 0) {
-        this._toast(`Aún quedan ${this.world.remainingBricks.toLocaleString('es-ES')} piezas en esta sala.`, 'warn');
+        this._toast(`Aún quedan ${this.world.remainingBricks.toLocaleString('es-ES')} piezas en esta zona.`, 'warn');
         return;
       }
       if (this.world.openExitDoor()) {
@@ -626,10 +866,18 @@ class LegoCleanGame {
     const holdingE = !!this.keys.KeyE;
     const atTable = this.nearestStation && this.nearestStation.type === 'table';
     const af = this.state.activeFigure;
+    const pressLv = getMachineryLevel(this.state, 'assembly_press');
 
-    if (!holdingE || !atTable || !af) {
+    // Prensa de ensamblaje asiste suavemente incluso sin mantener E si el jugador lleva piezas
+    const autoAssist = pressLv > 0 && af && this.state.carried > 0 && !holdingE;
+
+    if ((!holdingE || !atTable) && !autoAssist) {
       this.el.asmMeter.classList.add('hidden');
       this.buildAccum = 0;
+      return;
+    }
+    if (!af) {
+      this.el.asmMeter.classList.add('hidden');
       return;
     }
 
@@ -639,8 +887,11 @@ class LegoCleanGame {
       return;
     }
 
-    this.el.asmMeter.classList.remove('hidden');
-    this.buildAccum += this._getBuildRate() * dt;
+    if (holdingE && atTable) this.el.asmMeter.classList.remove('hidden');
+    else this.el.asmMeter.classList.add('hidden');
+
+    const rate = autoAssist ? getBuildRate(this.state) * (0.08 * pressLv) : getBuildRate(this.state);
+    this.buildAccum += rate * dt;
     const whole = Math.floor(this.buildAccum);
 
     if (whole > 0) {
@@ -649,16 +900,12 @@ class LegoCleanGame {
       let addedProgress = toConsume;
 
       const doubleChance =
-        this.state.charUpgrades.doubleSnap * 0.08 + (this._hasBlessing('fantasma') ? 0.3 : 0);
+        (this.state.charUpgrades.doubleSnap || 0) * 0.08 + (hasBlessing(this.state, 'fantasma') ? 0.3 : 0);
 
       if (doubleChance > 0) {
-        // Aproximación estadística rápida para lotes grandes
-        if (toConsume > 30) {
-          addedProgress += Math.round(toConsume * doubleChance);
-        } else {
-          for (let i = 0; i < toConsume; i++) {
-            if (Math.random() < doubleChance) addedProgress++;
-          }
+        if (toConsume > 30) addedProgress += Math.round(toConsume * doubleChance);
+        else {
+          for (let i = 0; i < toConsume; i++) if (Math.random() < doubleChance) addedProgress++;
         }
       }
 
@@ -666,42 +913,56 @@ class LegoCleanGame {
       af.built = Math.min(fig.cost, af.built + addedProgress);
       this.world.updateFigureProgress(af.built / fig.cost);
 
-      if (this.snapSoundCooldown <= 0) {
+      if (!autoAssist && this.snapSoundCooldown <= 0) {
         this.sfx.snap();
         this.snapSoundCooldown = 0.065;
       }
 
       if (af.built >= fig.cost) {
         this.sfx.fanfare();
-        this._toast(`${fig.name} terminada. Pulsa E para venderla.`, 'gold');
+        this._toast(`${fig.name} terminada. Pulsa E en la mesa para venderla.`, 'gold');
       }
       this._updateHUD();
     }
 
-    const pct = Math.min(100, Math.floor((af.built / fig.cost) * 100));
-    this.el.asmName.textContent = `Montando ${fig.name}`;
-    this.el.asmPct.textContent = `${pct}%`;
-    this.el.asmBar.style.width = `${pct}%`;
+    if (holdingE && atTable) {
+      const pct = Math.min(100, Math.floor((af.built / fig.cost) * 100));
+      this.el.asmName.textContent = `Montando ${fig.name}`;
+      this.el.asmPct.textContent = `${pct}%`;
+      this.el.asmBar.style.width = `${pct}%`;
+    }
   }
 
   _openShop(shopMode) {
     this.shopMode = shopMode;
     this.mode = 'modal';
     if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
 
     const isQuick = shopMode === 'quick';
     this.el.shopBadge.textContent = isQuick ? 'TIENDA RÁPIDA (B)' : 'MOSTRADOR DEL TALLER';
     this.el.shopTitle.textContent = isQuick ? 'Mejoras de bolsillo' : 'Catálogo completo';
     this.el.shopNotice.classList.toggle('hidden', !isQuick);
 
-    const toolsTabBtn = this.el.shopTabs.querySelector('[data-tab="tools"]');
-    toolsTabBtn.classList.toggle('hidden', isQuick);
-    if (isQuick && this.shopTab === 'tools') {
+    this.el.shopTabs.querySelectorAll('.tab-btn').forEach((b) => {
+      const tab = b.dataset.tab;
+      const hideInQuick = isQuick && (tab === 'tools' || tab === 'robots' || tab === 'machinery' || tab === 'zones');
+      b.classList.toggle('hidden', hideInQuick);
+    });
+    if (isQuick && !['tool-upgrades', 'character'].includes(this.shopTab)) {
       this.shopTab = 'tool-upgrades';
     }
 
     this._renderShop();
     this.el.shopModal.classList.remove('hidden');
+  }
+
+  _fmtSpecialReq(req) {
+    if (!req) return '';
+    return Object.entries(req)
+      .filter(([, q]) => q > 0)
+      .map(([k, q]) => `<span class="req-pill">${q} ${SPECIAL_BRICKS[k].name}</span>`)
+      .join('');
   }
 
   _renderShop() {
@@ -715,9 +976,10 @@ class LegoCleanGame {
 
     if (this.shopTab === 'tools') {
       for (const tool of TOOLS) {
+        const lockedByRoom = tool.minRoomIndex && this.state.maxRoomUnlocked < tool.minRoomIndex;
         const owned = !!this.state.ownedTools[tool.id];
         const equipped = this.state.equippedTool === tool.id;
-        const price = this._getPrice(tool.price);
+        const price = getPrice(this.state, tool.price);
 
         const row = document.createElement('div');
         row.className = `shop-item${equipped ? ' equipped' : ''}`;
@@ -725,13 +987,17 @@ class LegoCleanGame {
           <div class="shop-item-left">
             <div class="tool-icon-box">${TOOL_ICONS[tool.id]}</div>
             <div>
-              <h3>${tool.name}</h3>
+              <h3>${tool.name}${lockedByRoom ? ` <span class="upg-tag">Desbloquea en ${ROOMS[tool.minRoomIndex].name}</span>` : ''}</h3>
               <p>${tool.shortDesc} · Cap. base ${tool.baseCap.toLocaleString('es-ES')}</p>
             </div>
           </div>
         `;
         const btn = document.createElement('button');
-        if (equipped) {
+        if (lockedByRoom && !owned) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = 'Bloqueada';
+          btn.disabled = true;
+        } else if (equipped) {
           btn.className = 'btn ghost sm';
           btn.textContent = 'Equipada';
           btn.disabled = true;
@@ -752,6 +1018,8 @@ class LegoCleanGame {
             this.state.ownedTools[tool.id] = true;
             this._equipTool(tool.id);
             this.sfx.cash();
+            this._checkMissions();
+            this._persistSave();
             this._renderShop();
           };
         }
@@ -767,15 +1035,15 @@ class LegoCleanGame {
       for (const tool of list) {
         const head = document.createElement('div');
         head.className = 'shop-group-title';
-        head.textContent = `Mejoras independientes · ${tool.name}`;
+        head.textContent = `Mejoras · ${tool.name}`;
         body.appendChild(head);
 
         const upgs = isQuick ? tool.upgrades.filter((u) => u.quickAvailable) : tool.upgrades;
         for (const upg of upgs) {
-          const lv = this._getToolLevel(tool.id, upg.id);
+          const lv = getToolLevel(this.state, tool.id, upg.id);
           const maxLv = upg.costs.length;
           const isMax = lv >= maxLv;
-          const cost = isMax ? 0 : this._getPrice(upg.costs[lv]);
+          const cost = isMax ? 0 : getPrice(this.state, upg.costs[lv]);
           const tagHtml = upg.tag ? `<span class="upg-tag">${upg.tag}</span>` : '';
 
           const row = document.createElement('div');
@@ -803,6 +1071,7 @@ class LegoCleanGame {
               this.state.money -= cost;
               this.state.toolUpgrades[`${tool.id}:${upg.id}`] = lv + 1;
               this.sfx.cash();
+              this._persistSave();
               this._updateHUD();
               this._renderShop();
             };
@@ -811,15 +1080,15 @@ class LegoCleanGame {
           body.appendChild(row);
         }
       }
-    } else {
+    } else if (this.shopTab === 'character') {
       const isQuick = this.shopMode === 'quick';
       const upgs = isQuick ? CHAR_UPGRADES.filter((u) => u.quickAvailable) : CHAR_UPGRADES;
 
       for (const upg of upgs) {
-        const lv = this.state.charUpgrades[upg.id];
+        const lv = this.state.charUpgrades[upg.id] || 0;
         const maxLv = upg.costs.length;
         const isMax = lv >= maxLv;
-        const cost = isMax ? 0 : this._getPrice(upg.costs[lv]);
+        const cost = isMax ? 0 : getPrice(this.state, upg.costs[lv]);
         const tagHtml = upg.tag ? `<span class="upg-tag">${upg.tag}</span>` : '';
 
         const row = document.createElement('div');
@@ -847,6 +1116,7 @@ class LegoCleanGame {
             this.state.money -= cost;
             this.state.charUpgrades[upg.id] = lv + 1;
             this.sfx.cash();
+            this._persistSave();
             this._updateHUD();
             this._renderShop();
           };
@@ -854,25 +1124,407 @@ class LegoCleanGame {
         row.appendChild(btn);
         body.appendChild(row);
       }
+    } else if (this.shopTab === 'robots') {
+      for (const r of ROBOTS) {
+        const locked = this.state.maxRoomUnlocked < r.minRoomIndex && getRobotCount(this.state, r.id) === 0;
+        const count = getRobotCount(this.state, r.id);
+        const isMaxUnits = count >= r.maxUnits;
+        const unitCost = isMaxUnits ? 0 : getPrice(this.state, r.unitCosts[count]);
+        const specReq = count === 0 ? r.specialCost : null;
+
+        const head = document.createElement('div');
+        head.className = 'shop-group-title';
+        head.textContent = `${r.name} (${count}/${r.maxUnits} unidades) · ${r.role}`;
+        body.appendChild(head);
+
+        const row = document.createElement('div');
+        row.className = 'shop-item';
+        row.innerHTML = `
+          <div>
+            <h3>Desplegar ${r.name}${this._fmtSpecialReq(specReq)}</h3>
+            <p>${r.desc}</p>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        if (locked) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = `Zona ${r.minRoomIndex + 1}`;
+          btn.disabled = true;
+        } else if (isMaxUnits) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = 'Flota completa';
+          btn.disabled = true;
+        } else {
+          btn.className = 'btn green sm';
+          btn.textContent = `Comprar ${this._fmtMoney(unitCost)}`;
+          btn.disabled = this.state.money < unitCost || !canAffordSpecial(this.state, specReq);
+          btn.onclick = () => {
+            if (this.state.money < unitCost || !canAffordSpecial(this.state, specReq)) return;
+            this.state.money -= unitCost;
+            spendSpecial(this.state, specReq);
+            this.state.robots[r.id].count++;
+            this.automation.syncWithState(this.state);
+            this.sfx.fanfare();
+            this._checkMissions();
+            this._persistSave();
+            this._updateHUD();
+            this._renderShop();
+          };
+        }
+        row.appendChild(btn);
+        body.appendChild(row);
+
+        if (count > 0) {
+          for (const upg of r.upgrades) {
+            const lv = getRobotLevel(this.state, r.id, upg.id);
+            const maxLv = upg.costs.length;
+            const isMax = lv >= maxLv;
+            const cost = isMax ? 0 : getPrice(this.state, upg.costs[lv]);
+            const req = !isMax && lv === 0 ? upg.specialReq : null;
+            const uRow = document.createElement('div');
+            uRow.className = 'shop-item';
+            uRow.innerHTML = `
+              <div>
+                <h3>${upg.name}${this._fmtSpecialReq(req)}</h3>
+                <p>${upg.desc}</p>
+                <div class="level-pips">
+                  ${Array.from({ length: maxLv }, (_, i) => `<span class="level-pip${i < lv ? ' on' : ''}"></span>`).join('')}
+                </div>
+              </div>
+            `;
+            const uBtn = document.createElement('button');
+            if (isMax) {
+              uBtn.className = 'btn ghost sm';
+              uBtn.textContent = 'Máximo';
+              uBtn.disabled = true;
+            } else {
+              uBtn.className = 'btn primary sm';
+              uBtn.textContent = `Mejorar ${this._fmtMoney(cost)}`;
+              uBtn.disabled = this.state.money < cost || !canAffordSpecial(this.state, req);
+              uBtn.onclick = () => {
+                if (this.state.money < cost || !canAffordSpecial(this.state, req)) return;
+                this.state.money -= cost;
+                spendSpecial(this.state, req);
+                this.state.robots[r.id].upgrades[upg.id] = lv + 1;
+                this.sfx.cash();
+                this._persistSave();
+                this._updateHUD();
+                this._renderShop();
+              };
+            }
+            uRow.appendChild(uBtn);
+            body.appendChild(uRow);
+          }
+        }
+      }
+    } else if (this.shopTab === 'machinery') {
+      for (const m of MACHINERY) {
+        const lv = getMachineryLevel(this.state, m.id);
+        const locked = this.state.maxRoomUnlocked < m.minRoomIndex && lv === 0;
+        const maxLv = m.costs.length;
+        const isMax = lv >= maxLv;
+        const cost = isMax ? 0 : getPrice(this.state, m.costs[lv]);
+        const req = isMax ? null : m.specialReq[lv];
+
+        const row = document.createElement('div');
+        row.className = 'shop-item';
+        row.innerHTML = `
+          <div>
+            <h3>${m.name}${this._fmtSpecialReq(req)}</h3>
+            <p>${m.desc}</p>
+            <div class="level-pips">
+              ${Array.from({ length: maxLv }, (_, i) => `<span class="level-pip${i < lv ? ' on' : ''}"></span>`).join('')}
+            </div>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        if (locked) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = `Zona ${m.minRoomIndex + 1}`;
+          btn.disabled = true;
+        } else if (isMax) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = 'Máximo';
+          btn.disabled = true;
+        } else {
+          btn.className = 'btn primary sm';
+          btn.textContent = `${lv === 0 ? 'Instalar' : 'Mejorar'} ${this._fmtMoney(cost)}`;
+          btn.disabled = this.state.money < cost || !canAffordSpecial(this.state, req);
+          btn.onclick = () => {
+            if (this.state.money < cost || !canAffordSpecial(this.state, req)) return;
+            this.state.money -= cost;
+            spendSpecial(this.state, req);
+            this.state.machinery[m.id] = lv + 1;
+            this.automation.syncWithState(this.state);
+            this.sfx.fanfare();
+            this._checkMissions();
+            this._persistSave();
+            this._updateHUD();
+            this._renderShop();
+          };
+        }
+        row.appendChild(btn);
+        body.appendChild(row);
+      }
+    } else if (this.shopTab === 'zones') {
+      ROOMS.forEach((room, idx) => {
+        const unlocked = idx <= (this.state.maxRoomUnlocked || 0);
+        const isCurr = idx === this.state.roomIndex;
+        const rp = this.state.roomProgress[room.id];
+        const pct = rp ? Math.min(100, Math.floor((rp.cleaned / room.brickCount) * 100)) : 0;
+
+        const row = document.createElement('div');
+        row.className = `shop-item${isCurr ? ' equipped' : ''}`;
+        row.innerHTML = `
+          <div>
+            <h3>${room.step} · ${room.name} <span class="upg-tag">${room.brickCount.toLocaleString('es-ES')} piezas</span></h3>
+            <p>${room.mechanicLabel} · Progreso guardado: ${pct}%</p>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        if (!unlocked) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = 'Bloqueada';
+          btn.disabled = true;
+        } else if (isCurr) {
+          btn.className = 'btn ghost sm';
+          btn.textContent = 'Zona actual';
+          btn.disabled = true;
+        } else {
+          btn.className = 'btn blue sm';
+          btn.textContent = 'Viajar aquí';
+          btn.onclick = () => {
+            this._persistSave();
+            this._loadRoom(idx, true, true);
+            this.resumePlay();
+          };
+        }
+        row.appendChild(btn);
+        body.appendChild(row);
+      });
     }
+  }
+
+  _openMissionsModal() {
+    this.mode = 'modal';
+    if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
+    this._renderMissions();
+    this.el.missionsModal.classList.remove('hidden');
+  }
+
+  _renderMissions() {
+    this.el.missionsTabs.querySelectorAll('.tab-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.mtab === this.missionTab);
+    });
+    const body = this.el.missionsBody;
+    body.innerHTML = '';
+
+    if (this.missionTab === 'main') {
+      for (const m of MAIN_MISSIONS) {
+        const done = Boolean(this.state.missions.completedMain[m.id]);
+        const cur = m.progress(this.state);
+        const row = document.createElement('div');
+        row.className = `shop-item${done ? ' equipped' : ''}`;
+        row.innerHTML = `
+          <div>
+            <h3>${m.title} ${done ? '<span class="upg-tag">Completada</span>' : ''}</h3>
+            <p>${m.desc} · Recompensa: ${this._fmtMoney(m.reward.money || 0)}${this._fmtSpecialReq(m.reward.special)}</p>
+          </div>
+          <strong>${cur}/${m.goal}</strong>
+        `;
+        body.appendChild(row);
+      }
+    } else if (this.missionTab === 'secondary') {
+      for (const s of SECONDARY_MISSIONS) {
+        const done = Boolean(this.state.missions.completedSecondary[s.id]);
+        const cur = s.progress(this.state);
+        const row = document.createElement('div');
+        row.className = `shop-item${done ? ' equipped' : ''}`;
+        row.innerHTML = `
+          <div>
+            <h3>${s.title} ${done ? '<span class="upg-tag">Completada</span>' : ''}</h3>
+            <p>${s.desc} · Recompensa: ${this._fmtMoney(s.reward.money || 0)}${this._fmtSpecialReq(s.reward.special)}</p>
+          </div>
+          <strong>${cur.toLocaleString('es-ES')}/${s.goal.toLocaleString('es-ES')}</strong>
+        `;
+        body.appendChild(row);
+      }
+    } else {
+      const active = this.state.missions.activeChallenge;
+      if (active) {
+        const banner = document.createElement('div');
+        banner.className = 'shop-item equipped';
+        banner.innerHTML = `
+          <div>
+            <h3>${active.name} (En curso)</h3>
+            <p>${active.desc} · Tiempo restante: ${Math.ceil(active.timeLeft)}s</p>
+          </div>
+          <strong>${active.current}/${active.goal}</strong>
+        `;
+        body.appendChild(banner);
+      }
+      for (const tpl of CHALLENGE_TEMPLATES) {
+        const locked = this.state.maxRoomUnlocked < tpl.minRoomIndex;
+        const rew = tpl.reward(this.state.roomIndex);
+        const row = document.createElement('div');
+        row.className = 'shop-item';
+        const descText = typeof tpl.desc === 'function' ? 'Recoge 120 piezas de un color concreto en 60 segundos.' : tpl.desc;
+        row.innerHTML = `
+          <div>
+            <h3>${tpl.name}</h3>
+            <p>${descText} · Recompensa: ${this._fmtMoney(rew.money)}${this._fmtSpecialReq(rew.special)}</p>
+          </div>
+        `;
+        const btn = document.createElement('button');
+        btn.className = 'btn primary sm';
+        btn.textContent = locked ? `Zona ${tpl.minRoomIndex + 1}` : active ? 'Otro activo' : 'Iniciar desafío';
+        btn.disabled = locked || Boolean(active);
+        btn.onclick = () => {
+          this.state.missions.activeChallenge = startChallengeInstance(tpl, this.state.roomIndex);
+          this._toast(`Iniciado: ${this.state.missions.activeChallenge.name}`, 'gold');
+          this.resumePlay();
+        };
+        row.appendChild(btn);
+        body.appendChild(row);
+      }
+    }
+  }
+
+  _openCollectionsModal() {
+    this.mode = 'modal';
+    if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
+
+    if (!this.viewer3D) {
+      this.viewer3D = new FigureViewer3D(this.el.viewerCanvas);
+    }
+
+    const summary = getCollectionSummary(this.state);
+    this.el.collectionsList.innerHTML = '';
+    let firstCompleted = null;
+
+    for (const col of summary) {
+      const box = document.createElement('div');
+      box.className = `col-group${col.isComplete ? ' done' : ''}`;
+      box.innerHTML = `
+        <div class="col-group-head">
+          <span>${col.icon} ${col.name}</span>
+          <span>${col.completedCount}/${col.total}${col.isComplete ? ' · ACTIVA' : ''}</span>
+        </div>
+        <div class="col-group-reward">Recompensa: ${col.rewardDesc}</div>
+      `;
+      const row = document.createElement('div');
+      row.className = 'col-figs-row';
+      for (const item of col.items) {
+        const b = document.createElement('button');
+        b.className = `col-fig-btn ${item.completed ? 'completed' : 'locked'}`;
+        b.textContent = item.completed ? `✓ ${item.fig.name}` : `🔒 ${item.fig.name}`;
+        b.onclick = () => {
+          if (!item.completed) {
+            this.el.viewerName.textContent = item.fig.name;
+            this.el.viewerSub.textContent = 'Pendiente de construir';
+            this.el.viewerDesc.textContent = `${item.fig.desc} (Construible en ${ROOMS.find((r) => r.id === item.fig.roomId)?.name || 'su zona'}).`;
+            return;
+          }
+          this._showFigureInViewer(item.fig);
+        };
+        if (item.completed && !firstCompleted) firstCompleted = item.fig;
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+      this.el.collectionsList.appendChild(box);
+    }
+
+    this.el.collectionsModal.classList.remove('hidden');
+    if (firstCompleted) {
+      this._showFigureInViewer(firstCompleted);
+    } else {
+      this.viewer3D.stop();
+    }
+  }
+
+  _showFigureInViewer(fig) {
+    this.el.viewerName.textContent = fig.name;
+    this.el.viewerSub.textContent = 'Arrastra para rotar en 3D';
+    this.el.viewerDesc.textContent = fig.desc;
+    this.viewer3D.showFigure(fig.id);
+  }
+
+  _openPrestigeModal() {
+    this.mode = 'modal';
+    if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
+
+    const gain = calculatePrestigeGain(this.state);
+    const cur = getPrestigeBonuses(this.state);
+    this.el.prestigeBody.innerHTML = `
+      <div class="prestige-box">
+        <h4>Planos Maestros actuales: <strong>${cur.points}</strong> (+${cur.points * 25}% valor, +${cur.points * 15}% automatización y montaje)</h4>
+        <p>Al reconstruir ahora ganarás <strong>+${gain} Planos Maestros</strong> permanentes.</p>
+      </div>
+      <div class="prestige-box">
+        <h4>Qué CONSERVAS (nunca se pierde):</h4>
+        <p>Todas las <b>zonas desbloqueadas</b> (puedes viajar a cualquiera desde la tienda), tus <b>colecciones y figuras 3D</b>, <b>piezas especiales</b>, <b>misiones completadas</b> y tu <b>bendición</b>.</p>
+      </div>
+      <div class="prestige-box">
+        <h4>Qué SE REINICIA:</h4>
+        <p>Dinero actual, mejoras temporales de herramientas/personaje, unidades de robots/maquinaria y el estado de limpieza de la sala actual.</p>
+      </div>
+    `;
+    document.getElementById('btn-confirm-prestige').disabled = gain <= 0;
+    this.el.prestigeModal.classList.remove('hidden');
+  }
+
+  _executePrestige() {
+    const gain = calculatePrestigeGain(this.state);
+    if (gain <= 0) return;
+    if (!confirm(`¿Confirmar Reconstrucción Industrial por +${gain} Planos Maestros permanentes?`)) return;
+
+    const keep = {
+      maxRoomUnlocked: this.state.maxRoomUnlocked,
+      completedFigures: { ...this.state.completedFigures },
+      figuresCompleted: this.state.figuresCompleted,
+      specialBricks: { ...this.state.specialBricks },
+      specialStats: { ...this.state.specialStats },
+      missions: this.state.missions,
+      goldenFound: this.state.goldenFound,
+      blessing: this.state.blessing,
+      settings: { ...this.state.settings },
+      playTimeSeconds: this.state.playTimeSeconds,
+      prestige: {
+        count: (this.state.prestige.count || 0) + 1,
+        points: (this.state.prestige.points || 0) + gain,
+      },
+    };
+
+    this.state = createDefaultState();
+    Object.assign(this.state, keep);
+    this.state.roomIndex = Math.min(this.state.maxRoomUnlocked, 3); // Arranca directo en zona avanzada si quiere, o puede viajar a cualquiera
+    this._loadRoom(this.state.roomIndex, false, false);
+    this.sfx.golden();
+    this._toast(`Reconstrucción completada: +${gain} Planos Maestros activos.`, 'gold');
+    this.resumePlay();
   }
 
   _openFigurePicker() {
     this.mode = 'modal';
     if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
 
     const room = ROOMS[this.state.roomIndex];
-    this.el.figureMultLabel.textContent = `×${this._getFigureMultiplier()}`;
+    this.el.figureMultLabel.textContent = `×${getFigureMultiplier(this.state)}`;
     this.el.figureGrid.innerHTML = '';
 
     for (const figId of room.figures) {
       const fig = FIGURES[figId];
-      const payout = this._getFigurePayout(fig);
+      const payout = getFigurePayout(this.state, fig);
+      const done = Boolean(this.state.completedFigures[fig.id]);
       const card = document.createElement('div');
       card.className = 'figure-card';
       card.innerHTML = `
         <div>
-          <span class="step-tag">${room.name}</span>
+          <span class="step-tag">${room.name}${done ? ' · ✓' : ''}</span>
           <h3>${fig.name}</h3>
           <p>${fig.desc}</p>
         </div>
@@ -902,6 +1554,7 @@ class LegoCleanGame {
   _openBlessingModal() {
     this.mode = 'modal';
     if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
 
     const choices = rollBlessings();
     this.el.blessingGrid.innerHTML = '';
@@ -927,6 +1580,7 @@ class LegoCleanGame {
           this._toast(`Bonificación activa: ${b.name}`, 'gold');
         }
         this.sfx.fanfare();
+        this._persistSave();
         this.resumePlay();
       };
       this.el.blessingGrid.appendChild(card);
@@ -938,20 +1592,23 @@ class LegoCleanGame {
   _openVictory() {
     this.mode = 'victory';
     if (document.pointerLockElement) document.exitPointerLock();
+    this._hideAllOverlays();
     this.sfx.fanfare();
 
-    const elapsedSec = Math.floor((performance.now() - this.state.startTime) / 1000);
-    const mins = Math.floor(elapsedSec / 60);
-    const secs = String(elapsedSec % 60).padStart(2, '0');
+    const totalSec = Math.floor(this.state.playTimeSeconds || 0);
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = String(totalSec % 60).padStart(2, '0');
+    const timeLabel = hrs > 0 ? `${hrs}h ${String(mins).padStart(2, '0')}m` : `${mins}:${secs}`;
     const bestTool = TOOLS.find((t) => t.id === this.state.equippedTool)?.name || 'Mano';
 
     const stats = [
-      ['Tiempo total', `${mins}:${secs}`],
+      ['Tiempo jugado', timeLabel],
       ['Piezas limpiadas', this.state.totalBricksCleaned.toLocaleString('es-ES')],
       ['Dinero acumulado', this._fmtMoney(this.state.totalMoneyEarned)],
-      ['Figuras montadas', String(this.state.figuresCompleted)],
+      ['Figuras montadas', `${Object.keys(this.state.completedFigures).length}/24 (${this.state.figuresCompleted} tot.)`],
+      ['Limpiadas por robots', (this.state.robotBricksCleaned || 0).toLocaleString('es-ES')],
       ['Herramienta final', bestTool],
-      ['Minifigura dorada', this.state.blessing ? this.state.blessing.name : 'No encontrada'],
     ];
 
     this.el.victoryStats.innerHTML = stats
@@ -963,7 +1620,7 @@ class LegoCleanGame {
   _updateHUD() {
     const room = ROOMS[this.state.roomIndex];
     const total = this.world.totalBricks || room.brickCount;
-    const cleaned = total - this.world.remainingBricks;
+    const cleaned = Math.max(0, total - this.world.remainingBricks);
     const pct = total > 0 ? Math.floor((cleaned / total) * 100) : 0;
 
     this.el.roomStep.textContent = room.step;
@@ -971,6 +1628,40 @@ class LegoCleanGame {
     this.el.roomCount.textContent = `${cleaned.toLocaleString('es-ES')} / ${total.toLocaleString('es-ES')} piezas`;
     this.el.roomPct.textContent = `${pct}%`;
     this.el.roomBar.style.width = `${pct}%`;
+
+    // Misión o desafío activo en HUD
+    const ch = this.state.missions.activeChallenge;
+    if (ch) {
+      this.el.missionMini.classList.remove('hidden');
+      this.el.missionTag.textContent = `DESAFÍO ${Math.ceil(ch.timeLeft)}s`;
+      this.el.missionTag.className = 'mini-tag orange';
+      this.el.missionTitle.textContent = ch.name.replace('Desafío: ', '');
+      this.el.missionProg.textContent = `${ch.current}/${ch.goal}`;
+      this.el.missionSub.textContent = ch.desc;
+    } else {
+      const m = getActiveMainMission(this.state);
+      if (m) {
+        this.el.missionMini.classList.remove('hidden');
+        this.el.missionTag.textContent = 'MISIÓN';
+        this.el.missionTag.className = 'mini-tag blue';
+        this.el.missionTitle.textContent = m.title;
+        this.el.missionProg.textContent = `${m.progress(this.state)}/${m.goal}`;
+        this.el.missionSub.textContent = m.desc;
+      } else {
+        this.el.missionMini.classList.add('hidden');
+      }
+    }
+
+    // Piezas especiales y fiebre
+    this.el.spSilver.textContent = `● ${this.state.specialBricks.silver || 0}`;
+    this.el.spGold.textContent = `● ${this.state.specialBricks.gold || 0}`;
+    this.el.spRainbow.textContent = `● ${this.state.specialBricks.rainbow || 0}`;
+    if ((this.state.feverTimer || 0) > 0) {
+      this.el.feverPill.classList.remove('hidden');
+      this.el.feverTime.textContent = `${Math.ceil(this.state.feverTimer)}s`;
+    } else {
+      this.el.feverPill.classList.add('hidden');
+    }
 
     this.el.money.textContent = this._fmtMoney(this.state.money);
 
@@ -981,7 +1672,7 @@ class LegoCleanGame {
       this.el.blessingPill.classList.add('hidden');
     }
 
-    const st = this._getCurrentToolStats();
+    const st = getToolStats(this.state);
     this.el.toolIcon.innerHTML = TOOL_ICONS[st.tool.id];
     this.el.toolName.textContent = st.tool.name;
     this.el.toolSub.textContent = this.state.carried >= st.cap ? 'Mochila llena — vacía en caja o mesa' : 'Capacidad de carga';
@@ -998,7 +1689,7 @@ class LegoCleanGame {
       this.el.figName.textContent = fig.name;
       this.el.figBar.style.width = `${fPct}%`;
       this.el.figCount.textContent = `${this.state.activeFigure.built.toLocaleString('es-ES')} / ${fig.cost.toLocaleString('es-ES')}`;
-      this.el.figValue.textContent = `+${this._fmtMoney(this._getFigurePayout(fig))}`;
+      this.el.figValue.textContent = `+${this._fmtMoney(getFigurePayout(this.state, fig))}`;
     } else {
       this.el.figMini.classList.add('hidden');
     }
@@ -1010,13 +1701,14 @@ class LegoCleanGame {
       this.sfx.fanfare();
       const next = ROOMS[this.state.roomIndex + 1];
       this._toast(
-        next ? `Sala al 100%. Abre la puerta para pasar a ${next.name}.` : 'Fábrica al 100%. Abre la puerta de salida final.',
+        next ? `Zona al 100%. Abre la puerta hacia ${next.name}.` : 'Ciudad LEGO al 100%. Abre la salida monumental.',
         'gold'
       );
+      this._persistSave();
     }
 
     const remainRatio = total > 0 ? this.world.remainingBricks / total : 1;
-    this.world.setRadarActive(this._hasBlessing('radar') && remainRatio > 0 && remainRatio < 0.15);
+    this.world.setRadarActive(hasBlessing(this.state, 'radar') && remainRatio > 0 && remainRatio < 0.15);
   }
 
   _updatePrompt() {
@@ -1034,7 +1726,7 @@ class LegoCleanGame {
 
     if (type === 'box') {
       if (this.state.carried > 0) {
-        const pay = Math.round(this.state.carried * this._getBoxValuePerBrick());
+        const pay = Math.round(this.state.carried * getBoxValuePerBrick(this.state));
         text = `Depositar ${this.state.carried.toLocaleString('es-ES')} piezas (+${this._fmtMoney(pay)})`;
       } else {
         text = 'Caja de piezas (recoge piezas primero)';
@@ -1045,7 +1737,7 @@ class LegoCleanGame {
       } else {
         const fig = FIGURES[this.state.activeFigure.id];
         if (this.state.activeFigure.built >= fig.cost) {
-          text = `Vender ${fig.name} (+${this._fmtMoney(this._getFigurePayout(fig))})`;
+          text = `Vender ${fig.name} (+${this._fmtMoney(getFigurePayout(this.state, fig))})`;
         } else if (this.state.carried > 0) {
           key = 'Mantén E';
           text = `Montar ${fig.name} (${this.state.activeFigure.built.toLocaleString('es-ES')}/${fig.cost.toLocaleString('es-ES')})`;
@@ -1063,7 +1755,7 @@ class LegoCleanGame {
       } else if (this.state.roomIndex < ROOMS.length - 1) {
         text = `Abrir puerta hacia ${ROOMS[this.state.roomIndex + 1].name}`;
       } else {
-        text = 'Abrir salida final de la fábrica';
+        text = 'Abrir salida final de Ciudad LEGO';
       }
     }
 
@@ -1073,6 +1765,10 @@ class LegoCleanGame {
   }
 
   _toast(msg, tone = '') {
+    // Limitar avisos generales prioritarios a máximo 3 líneas simultáneas
+    while (this.el.toasts.children.length >= 3) {
+      this.el.toasts.firstElementChild.remove();
+    }
     const div = document.createElement('div');
     div.className = `toast${tone ? ' ' + tone : ''}`;
     div.textContent = msg;
@@ -1089,38 +1785,69 @@ class LegoCleanGame {
     this.lastTime = now;
 
     if (this.mode === 'playing') {
+      this.state.playTimeSeconds = (this.state.playTimeSeconds || 0) + dt;
+      this.specialSoundCooldown = Math.max(0, this.specialSoundCooldown - dt);
+      this.specialNotifier.update(now);
+      if ((this.state.feverTimer || 0) > 0) {
+        this.state.feverTimer = Math.max(0, this.state.feverTimer - dt);
+      }
+
+      // Temporizador de desafío activo
+      const ch = this.state.missions.activeChallenge;
+      if (ch) {
+        ch.timeLeft -= dt;
+        if (ch.timeLeft <= 0) {
+          this.state.missions.activeChallenge = null;
+          this._toast(`Tiempo agotado en ${ch.name}.`, 'warn');
+        }
+      }
+
+      // Auto-guardado periódico cada 15s
+      this.autosaveTimer += dt;
+      if (this.autosaveTimer >= 15) {
+        this.autosaveTimer = 0;
+        this._persistSave();
+      }
+
       const fwd = (this.keys.KeyW || this.keys.ArrowUp ? 1 : 0) - (this.keys.KeyS || this.keys.ArrowDown ? 1 : 0);
       const right = (this.keys.KeyD || this.keys.ArrowRight ? 1 : 0) - (this.keys.KeyA || this.keys.ArrowLeft ? 1 : 0);
       const usingTool = this.mouseDown && this.pointerLocked;
-      const isMoving = this.world.movePlayer(fwd, right, this._getMoveSpeed(usingTool), dt);
+      const isMoving = this.world.movePlayer(fwd, right, getMoveSpeed(this.state, usingTool), dt);
 
       if (this.world.hasCrossedExitThreshold()) {
         this._crossIntoNextRoom();
       }
 
-      const st = this._getCurrentToolStats();
+      const st = getToolStats(this.state);
       this.pickupCooldown = Math.max(0, this.pickupCooldown - dt);
 
       if (usingTool && this.pickupCooldown <= 0) {
         const space = st.cap - this.state.carried;
-        if (space > 0) {
+        const canAuto = st.autoDepositRatio > 0;
+        if (space > 0 || canAuto) {
           let batchTake = st.batch;
           if (st.tool.id === 'mano' && st.specLv > 0 && Math.random() < st.specLv * 0.25) {
             batchTake += 1;
           }
-
-          const got = this.world.collectBricks({
+          const maxTake = canAuto ? batchTake : Math.min(space, batchTake);
+          const res = this.world.collectBricks({
             reach: st.reach,
             radius: st.radius,
-            maxTake: Math.min(space, batchTake),
+            maxTake,
             mode: st.tool.mode,
             coneDotMin: st.coneDotMin,
           });
-          if (got > 0) {
-            this.state.carried += got;
-            this.state.totalBricksCleaned += got;
+          if (res.logicalCount > 0) {
+            const autoQty = canAuto ? Math.round(res.logicalCount * st.autoDepositRatio) : 0;
+            const carryQty = Math.min(space, res.logicalCount - autoQty);
+            const overflowAuto = res.logicalCount - autoQty - carryQty;
+            this.state.carried += carryQty;
+            if (autoQty + overflowAuto > 0) {
+              this._addMoney((autoQty + overflowAuto) * getBoxValuePerBrick(this.state, st.tool.id));
+            }
+            this._processCollectedResult(res, st.tool.id, false, false);
             this.pickupCooldown = st.cooldown;
-            this.sfx.pickup(Math.min(5, got));
+            this.sfx.pickup(Math.min(5, res.visualCount));
             this._updateHUD();
           }
         }
@@ -1130,16 +1857,16 @@ class LegoCleanGame {
         this.passiveCartCooldown = Math.max(0, this.passiveCartCooldown - dt);
         const space = st.cap - this.state.carried;
         if (space > 0 && this.passiveCartCooldown <= 0) {
-          const got = this.world.collectBricks({
+          const res = this.world.collectBricks({
             reach: 2.3 + st.specLv * 0.4,
             radius: 2.1 + st.specLv * 0.4,
-            maxTake: Math.min(space, 12 + st.specLv * 10),
+            maxTake: Math.min(space, 14 + st.specLv * 12),
             mode: 'industrial',
             aroundPlayer: true,
           });
-          if (got > 0) {
-            this.state.carried += got;
-            this.state.totalBricksCleaned += got;
+          if (res.logicalCount > 0) {
+            this.state.carried += res.logicalCount;
+            this._processCollectedResult(res, st.tool.id, false, false);
             this.passiveCartCooldown = 0.11;
             this.sfx.pickup(1);
             this._updateHUD();
@@ -1147,26 +1874,42 @@ class LegoCleanGame {
         }
       }
 
-      if (this._hasBlessing('arquitecto')) {
+      if (hasBlessing(this.state, 'arquitecto')) {
         this.autoMagnetCooldown = Math.max(0, this.autoMagnetCooldown - dt);
         const space = st.cap - this.state.carried;
         if (space > 0 && this.autoMagnetCooldown <= 0) {
-          const got = this.world.collectBricks({
+          const res = this.world.collectBricks({
             reach: 3.6,
             radius: 3.4,
-            maxTake: Math.min(space, 45),
+            maxTake: Math.min(space, 55),
             mode: 'industrial',
             aroundPlayer: true,
           });
-          if (got > 0) {
-            this.state.carried += got;
-            this.state.totalBricksCleaned += got;
+          if (res.logicalCount > 0) {
+            this.state.carried += res.logicalCount;
+            this._processCollectedResult(res, st.tool.id, false, false);
             this.autoMagnetCooldown = 0.075;
             this.sfx.pickup(2);
             this._updateHUD();
           }
         }
       }
+
+      // Actualizar robots y maquinaria industrial
+      this.automation.update(dt, this.state, {
+        onRobotDeposit: (robotId, qty, valueMult, res) => {
+          const pay = Math.round(qty * getBoxValuePerBrick(this.state) * valueMult);
+          this._addMoney(pay);
+          this._processCollectedResult(res, null, true, false);
+          this._updateHUD();
+        },
+        onMachineryCollect: (res) => {
+          const pay = Math.round(res.logicalCount * getBoxValuePerBrick(this.state));
+          this._addMoney(pay);
+          this._processCollectedResult(res, null, false, true);
+          this._updateHUD();
+        },
+      });
 
       this._updatePrompt();
       this._updateAssemblyHold(dt);
