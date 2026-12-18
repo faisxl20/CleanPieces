@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LegoClean</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD EN PARTIDA -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="sheet-card room-badge">
+        <div class="room-badge-head">
+          <span class="step-tag" id="hud-room-step">SALA 01</span>
+          <span class="room-name" id="hud-room-name">Habitación</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="hud-room-bar"></div>
+        </div>
+        <div class="room-badge-foot">
+          <span id="hud-room-count">0 / 900 piezas</span>
+          <strong id="hud-room-pct">0%</strong>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="sheet-card blessing-pill hidden" id="hud-blessing-pill" title="Bonificación activa">
+          <span class="blessing-dot"></span>
+          <span id="hud-blessing-name"></span>
+        </div>
+        <div class="sheet-card money-badge">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="8" width="18" height="12" rx="2" fill="#F5C400" stroke="#1E2229" stroke-width="2"/>
+            <rect x="6" y="4" width="5" height="4" rx="1" fill="#F5C400" stroke="#1E2229" stroke-width="2"/>
+            <rect x="13" y="4" width="5" height="4" rx="1" fill="#F5C400" stroke="#1E2229" stroke-width="2"/>
+          </svg>
+          <span id="hud-money">$0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Retícula e indicador contextual -->
+    <div class="crosshair-wrap">
+      <div class="crosshair" id="crosshair"></div>
+      <div class="assembly-meter hidden" id="assembly-meter">
+        <div class="assembly-meter-label">
+          <span id="assembly-meter-name">Montando...</span>
+          <span id="assembly-meter-pct">0%</span>
+        </div>
+        <div class="progress-track thin">
+          <div class="progress-fill green" id="assembly-meter-bar"></div>
+        </div>
+      </div>
+      <div class="interact-prompt hidden" id="interact-prompt">
+        <kbd id="interact-key">E</kbd>
+        <span id="interact-text">Interactuar</span>
+      </div>
+    </div>
+
+    <!-- Avisos sutiles -->
+    <div class="toast-stack" id="toast-stack"></div>
+
+    <!-- Barra inferior: Herramienta + Mochila -->
+    <div class="hud-bottom">
+      <div class="controls-legend">
+        <span><kbd>WASD</kbd> Mover</span>
+        <span><kbd>Click</kbd> Recoger</span>
+        <span><kbd>E</kbd> Usar</span>
+        <span><kbd>B</kbd> Tienda rápida</span>
+        <span><kbd>Esc</kbd> Pausa</span>
+      </div>
+
+      <div class="sheet-card tool-dock">
+        <div class="tool-dock-info">
+          <div class="tool-icon-box" id="hud-tool-icon"></div>
+          <div>
+            <div class="tool-dock-name" id="hud-tool-name">Mano</div>
+            <div class="tool-dock-sub" id="hud-tool-sub">Capacidad de carga</div>
+          </div>
+          <div class="tool-dock-qty">
+            <span id="hud-carried">0</span><small id="hud-cap">/ 10</small>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill yellow" id="hud-cap-bar"></div>
+        </div>
+      </div>
+
+      <div class="sheet-card figure-mini hidden" id="hud-figure-mini">
+        <div class="figure-mini-head">
+          <span class="mini-tag">EN MESA</span>
+          <strong id="hud-figure-name">Patito LEGO</strong>
+        </div>
+        <div class="progress-track thin">
+          <div class="progress-fill green" id="hud-figure-bar"></div>
+        </div>
+        <div class="figure-mini-foot">
+          <span id="hud-figure-count">0 / 200</span>
+          <span id="hud-figure-value">+$500</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANTALLA DE TÍTULO -->
+  <div id="screen-title" class="overlay title-overlay">
+    <div class="manual-cover">
+      <div class="cover-header">
+        <span class="cover-code">SET Nº 404-LC</span>
+        <span class="cover-age">4 SALAS · 12 FIGURAS</span>
+      </div>
+      <div class="cover-brand">
+        <div class="logo-brick" aria-hidden="true">
+          <span class="stud"></span><span class="stud"></span><span class="stud"></span><span class="stud"></span>
+        </div>
+        <h1>Lego<span>Clean</span></h1>
+        <p class="cover-tagline">Recoge miles de piezas sin solapes, equipa tu taller y construye figuras a escala para multiplicar tus ganancias.</p>
+      </div>
+      <div class="cover-specs">
+        <div class="spec-item">
+          <strong>Caja rápida</strong>
+          <span>Vende piezas al instante para financiarte</span>
+        </div>
+        <div class="spec-item">
+          <strong>Mesa de montaje</strong>
+          <span>Arma figuras bloque a bloque y cobra ×2.5</span>
+        </div>
+        <div class="spec-item">
+          <strong>Minifigura dorada</strong>
+          <span>Solo una por partida, escondida al azar</span>
+        </div>
+      </div>
+      <div class="cover-actions">
+        <button id="btn-play" class="btn primary lg">Empezar partida</button>
+      </div>
+      <div class="cover-footer">
+        <span>Controles: <b>WASD</b> moverse · <b>Ratón</b> mirar · <b>Click izq.</b> recoger · <b>E</b> interactuar · <b>B</b> tienda rápida</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TIENDA (FÍSICA O RÁPIDA) -->
+  <div id="modal-shop" class="overlay modal-overlay hidden">
+    <div class="manual-sheet shop-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag" id="shop-badge">MOSTRADOR DEL TALLER</span>
+          <h2 id="shop-title">Tienda de Herramientas</h2>
+        </div>
+        <div class="sheet-header-right">
+          <div class="money-pill" id="shop-money">$0</div>
+          <button class="btn ghost sm" id="btn-close-shop">Cerrar (Esc)</button>
+        </div>
+      </div>
+      <p class="shop-notice hidden" id="shop-quick-notice">
+        Catálogo reducido de bolsillo. Acércate al mostrador físico de la sala (<kbd>E</kbd>) para comprar herramientas y mejoras avanzadas del taller.
+      </p>
+      <div class="shop-tabs" id="shop-tabs">
+        <button class="tab-btn active" data-tab="tools">Herramientas</button>
+        <button class="tab-btn" data-tab="tool-upgrades">Mejoras de herramienta</button>
+        <button class="tab-btn" data-tab="character">Personaje y taller</button>
+      </div>
+      <div class="shop-body" id="shop-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: ELEGIR FIGURA EN MESA DE MONTAJE -->
+  <div id="modal-figure" class="overlay modal-overlay hidden">
+    <div class="manual-sheet figure-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">MESA DE MONTAJE</span>
+          <h2>Elige un plano para construir</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-figure">Cancelar</button>
+      </div>
+      <p class="sheet-intro">Lleva piezas recogidas a la mesa y mantén pulsada la tecla <kbd>E</kbd> para encajarlas bloque a bloque. Al completarla recibirás un pago único de <strong id="figure-mult-label">×2.5</strong>.</p>
+      <div class="figure-grid" id="figure-grid"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: MINIFIGURA DORADA CROMADA (3 BENDICIONES) -->
+  <div id="modal-blessing" class="overlay modal-overlay hidden">
+    <div class="manual-sheet blessing-sheet">
+      <div class="sheet-header gold-header">
+        <div>
+          <span class="step-tag gold">OBJETO ÚNICO DE PARTIDA</span>
+          <h2>Minifigura Dorada Cromada</h2>
+        </div>
+      </div>
+      <p class="sheet-intro">Has encontrado la minifigura secreta de esta partida. Elige <strong>una sola mejora</strong> permanente:</p>
+      <div class="blessing-grid" id="blessing-grid"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: PAUSA -->
+  <div id="modal-pause" class="overlay modal-overlay hidden">
+    <div class="manual-sheet pause-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">PAUSA</span>
+          <h2>LegoClean</h2>
+        </div>
+      </div>
+      <div class="pause-controls">
+        <label class="setting-row">
+          <span>Sensibilidad del ratón</span>
+          <input type="range" id="opt-sens" min="0.4" max="2.2" step="0.1" value="1.0" />
+        </label>
+        <label class="setting-row">
+          <span>Sonido de piezas</span>
+          <input type="checkbox" id="opt-sound" checked />
+        </label>
+      </div>
+      <div class="pause-actions">
+        <button id="btn-open-admin" class="btn ghost sm" style="margin-right:auto">Panel Admin (F2)</button>
+        <button id="btn-resume" class="btn primary">Continuar</button>
+        <button id="btn-restart-pause" class="btn secondary">Nueva partida</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PANEL DE ADMINISTRADOR -->
+  <div id="modal-admin" class="overlay modal-overlay hidden">
+    <div class="manual-sheet admin-sheet">
+      <div class="sheet-header">
+        <div>
+          <span class="step-tag">HERRAMIENTAS DE PRUEBA</span>
+          <h2>Panel de Administrador</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-admin">Cerrar (Esc)</button>
+      </div>
+      <div class="admin-body">
+        <div class="admin-section">
+          <div class="shop-group-title">Ir directamente a una sala</div>
+          <div class="admin-grid rooms" id="admin-rooms-grid"></div>
+        </div>
+        <div class="admin-section">
+          <div class="shop-group-title">Recursos y equipo</div>
+          <div class="admin-grid">
+            <button class="btn primary sm" id="adm-money-25k">+$25.000</button>
+            <button class="btn primary sm" id="adm-money-250k">+$250.000</button>
+            <button class="btn blue sm" id="adm-unlock-tools">Desbloquear herramientas</button>
+          </div>
+        </div>
+        <div class="admin-section">
+          <div class="shop-group-title">Acciones en la sala actual</div>
+          <div class="admin-grid">
+            <button class="btn green sm" id="adm-open-door">Abrir puerta física</button>
+            <button class="btn secondary sm" id="adm-clear-room">Limpiar sala al 100%</button>
+            <button class="btn secondary sm" id="adm-blessing">Probar Minifigura Dorada</button>
+          </div>
+        </div>
+      </div>
+      <div class="admin-footer">
+        Atajo rápido: <kbd>F2</kbd> abre este panel en cualquier momento (o desde <kbd>Esc</kbd> Pausa).
+      </div>
+    </div>
+  </div>
+
+  <!-- PANTALLA DE VICTORIA -->
+  <div id="screen-victory" class="overlay modal-overlay hidden">
+    <div class="manual-sheet victory-sheet">
+      <div class="sheet-header gold-header">
+        <div>
+          <span class="step-tag gold">100% COMPLETADO</span>
+          <h2>Fábrica impecable</h2>
+        </div>
+      </div>
+      <p class="sheet-intro">Has limpiado las cuatro salas por completo y dejado hasta la última pieza en su sitio.</p>
+      <div class="stats-grid" id="victory-stats"></div>
+      <div class="victory-actions">
+        <button id="btn-new-run" class="btn primary lg">Nueva partida</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Parpadeo físico mínimo al cruzar el umbral del pasillo (sin cartel) -->
+  <div id="step-fade" class="step-fade"></div>
+
+  <script type="module" src="js/game.js"></script>
+</body>
+</html>
