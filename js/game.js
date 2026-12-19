@@ -49,7 +49,7 @@ import { SpecialRewardNotifier } from './notifications.js';
 import { MobileControls } from './mobile-controls.js';
 import { MobileViewportManager } from './fullscreen.js';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
-import { World } from './world.js';
+import { World } from './world.js?v=20261219b';
 
 const NUM_FMT = new Intl.NumberFormat('es-ES');
 
@@ -352,8 +352,14 @@ class LegoCleanGame {
       this.continueSavedRun();
     });
     document.getElementById('btn-play').addEventListener('click', () => {
-      this.sfx.unlock();
-      if (hasSavedGame(localStorage, this.platform) && !confirm('¿Iniciar una nueva partida? Se sobrescribirá el guardado actual de este dispositivo.')) return;
+      try { this.sfx.unlock(); } catch { /* ignore */ }
+      if (hasSavedGame(localStorage, this.platform)) {
+        try {
+          if (!confirm('¿Iniciar una nueva partida? Se sobrescribirá el guardado actual de este dispositivo.')) return;
+        } catch {
+          // Algunos navegadores embebidos bloquean confirm()
+        }
+      }
       this.startNewRun();
     });
 

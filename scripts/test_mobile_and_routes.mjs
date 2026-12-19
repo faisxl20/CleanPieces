@@ -148,7 +148,8 @@ function testGitHubPagesRoutesAndDom() {
     const assetMatches = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
     for (const ref of assetMatches) {
       if (ref.startsWith('http://') || ref.startsWith('https://') || ref.startsWith('#')) continue;
-      const target = path.resolve(entry.dir, ref);
+      const cleanRef = ref.split('?')[0];
+      const target = path.resolve(entry.dir, cleanRef);
       assert.ok(fs.existsSync(target), `Ruta rota en ${entry.rel}: "${ref}" -> ${target}`);
     }
   }
