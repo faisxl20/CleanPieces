@@ -332,3 +332,34 @@
   top: 56px;
   right: max(12px, env(safe-area-inset-right));
 }
+
+
+/* === PANTALLA COMPLETA DINÁMICA (dvh / visualViewport) Y PANEL DIAGNÓSTICO === */
+.mobile-mode,
+.mobile-mode body {
+  width: var(--app-width, 100vw);
+  height: var(--app-height, 100dvh);
+  overflow: hidden;
+}
+
+.mobile-mode #game-canvas {
+  width: var(--app-width, 100vw);
+  height: var(--app-height, 100dvh);
+}
+
+.perf-overlay {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  top: max(106px, calc(env(safe-area-inset-top) + 96px));
+  z-index: 22;
+  margin: 0;
+  padding: 5px 8px;
+  background: rgba(18, 22, 28, 0.84);
+  color: #a7f3d0;
+  border: 1.5px solid #334155;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.35;
+  pointer-events: none;
+}

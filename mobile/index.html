@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CleanPieces" />
+  <meta name="theme-color" content="#f5c400" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="../icons/icon-192.svg" />
   <title>CleanPieces 2.0 — Mobile</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -76,8 +81,9 @@
         <div class="sheet-card money-badge">
           <span id="hud-money">$0</span>
         </div>
-        <!-- Botones táctiles de menús -->
+        <!-- Botones táctiles de menús y pantalla completa -->
         <div class="mobile-menu-bar">
+          <button type="button" class="m-top-btn hidden" id="btn-m-fullscreen" aria-label="Pantalla completa">⛶</button>
           <button type="button" class="m-top-btn" id="btn-m-shop" aria-label="Tienda">🛒</button>
           <button type="button" class="m-top-btn" id="btn-m-missions" aria-label="Misiones">📋</button>
           <button type="button" class="m-top-btn" id="btn-m-collections" aria-label="Colecciones">🏆</button>
@@ -106,6 +112,7 @@
 
     <div class="toast-stack" id="toast-stack"></div>
     <div class="special-toast-stack" id="special-toast-stack"></div>
+    <pre class="perf-overlay hidden" id="perf-overlay"></pre>
 
     <!-- Barra inferior compacta (centro: carga + barra rápida de herramientas + mini figura) -->
     <div class="hud-bottom mobile-hud-bottom">
@@ -184,6 +191,7 @@
       <div class="cover-actions">
         <button id="btn-continue" class="btn green lg hidden">Continuar partida</button>
         <button id="btn-play" class="btn primary lg">Nueva partida</button>
+        <button id="btn-ios-install" class="btn blue sm hidden">Instalar en iPhone (sin barras)</button>
         <button id="btn-switch-platform" class="btn ghost sm">Versión PC</button>
       </div>
       <div class="cover-footer">
@@ -351,7 +359,12 @@
           <span>Vibración táctil</span>
           <input type="checkbox" id="opt-vibration" checked />
         </label>
+        <label class="setting-row">
+          <span>Diagnóstico FPS / GPU</span>
+          <input type="checkbox" id="opt-perf-diag" />
+        </label>
         <div class="save-io-row">
+          <button id="btn-pause-fullscreen" class="btn blue sm hidden">Pantalla completa</button>
           <button id="btn-export-save" class="btn secondary sm">Exportar</button>
           <button id="btn-import-save" class="btn secondary sm">Importar</button>
           <button id="btn-open-prestige" class="btn primary sm hidden">Prestigio</button>
@@ -419,6 +432,33 @@
       <div class="victory-actions">
         <button id="btn-keep-playing" class="btn blue">Seguir jugando</button>
         <button id="btn-new-run" class="btn primary">Nueva partida</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GUÍA VISUAL INSTALACIÓN EN IPHONE / SAFARI (PWA STANDALONE) -->
+  <div id="modal-ios-guide" class="overlay modal-overlay hidden">
+    <div class="manual-sheet pause-sheet">
+      <div class="sheet-header gold-header">
+        <div>
+          <span class="step-tag gold">SAFARI · IPHONE</span>
+          <h2>Jugar sin barras en iPhone</h2>
+        </div>
+        <button class="btn ghost sm" id="btn-close-ios-guide">Cerrar</button>
+      </div>
+      <div class="prestige-body">
+        <div class="prestige-box">
+          <h4>Paso 1</h4>
+          <p>Pulsa el botón <strong>Compartir</strong> (cuadrado con flecha hacia arriba <strong>↑</strong>) en la barra de Safari.</p>
+        </div>
+        <div class="prestige-box">
+          <h4>Paso 2</h4>
+          <p>Desliza y selecciona <strong>«Añadir a pantalla de inicio»</strong> y pulsa <strong>Añadir</strong>.</p>
+        </div>
+        <div class="prestige-box">
+          <h4>Paso 3</h4>
+          <p>Abre <strong>CleanPieces</strong> desde el icono creado en tu pantalla de inicio. Se abrirá sin las barras de navegación de Safari (iOS conserva la barra de estado del sistema).</p>
+        </div>
       </div>
     </div>
   </div>

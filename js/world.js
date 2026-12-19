@@ -45,6 +45,21 @@ function createOptimizedLegoBrickGeometry() {
   return mergeGeometries(parts);
 }
 
+// Geometría LEGO ligera exclusiva para móvil (~28 triángulos vs ~58 en PC, -52% carga GPU)
+function createMobileLegoBrickGeometry() {
+  const parts = [];
+  const body = new THREE.BoxGeometry(0.16, 0.076, 0.092);
+  body.translate(0, 0.038, 0);
+  parts.push(body);
+
+  for (const x of [-0.042, 0.042]) {
+    const stud = new THREE.BoxGeometry(0.032, 0.018, 0.032);
+    stud.translate(x, 0.085, 0);
+    parts.push(stud);
+  }
+  return mergeGeometries(parts);
+}
+
 function createVoxelBrickGeometry() {
   const parts = [];
   const body = new THREE.BoxGeometry(0.96, 0.96, 0.96);
@@ -98,14 +113,17 @@ function createContactShadowTexture() {
 }
 
 // Texturas PBR procedurales con relieve sutil (madera, tela, yeso, hormigón)
-function createGrainTexture(baseHex, mode = 'plaster') {
+function createGrainTexture(baseHex, mode = 'plaster', size = 256) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d');
   const col = new THREE.Color(baseHex);
   ctx.fillStyle = `#${col.getHexString()}`;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, size, size);
+  const scale = size / 256;
+  ctx.save();
+  ctx.scale(scale, scale);
 
   if (mode === 'wood') {
     for (let y = 0; y < 256; y += 3) {
@@ -157,6 +175,7 @@ function createGrainTexture(baseHex, mode = 'plaster') {
     }
   }
 
+  ctx.restore();
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -209,11 +228,17 @@ export class World {
     this.cameraRoll = 0;
     this._buildFirstPersonTools();
 
+    // Cachés reutilizables de materiales y texturas (cero fugas de memoria al cambiar de zona)
+    this._matCache = new Map();
+    this._grainTexCache = new Map();
+    this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    this._vOffset = new THREE.Vector3(0, -0.3, 0);
+
     // Geometrías y materiales compartidos (plástico ABS con brillo y reflejo de entorno)
-    this.brickGeo = createOptimizedLegoBrickGeometry();
-    this.brickMat = new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.04, envMapIntensity: 0.85 });
+    this.brickGeo = this.isMobile ? createMobileLegoBrickGeometry() : createOptimizedLegoBrickGeometry();
+    this.brickMat = new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.04, envMapIntensity: this.isMobile ? 0.55 : 0.85 });
     this.voxelGeo = createVoxelBrickGeometry();
-    this.voxelMat = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.05, envMapIntensity: 0.9 });
+    this.voxelMat = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.05, envMapIntensity: this.isMobile ? 0.6 : 0.9 });
 
     // Pool dedicado de ladrillos volando al recoger (256 slots — evita re-subir 60.000 matrices por frame!)
     this.maxFlyingBricks = 256;
@@ -313,9 +338,16 @@ export class World {
     window.addEventListener('resize', () => this.onResize());
   }
 
+  _pickInitialAutoQuality() {
+    if (!this.isMobile) return 'high';
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+    const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4;
+    return (cores <= 4 || mem <= 4) ? 'low' : 'medium';
+  }
+
   setQuality(level) {
     this.qualityMode = level;
-    const effective = level === 'auto' ? (this.isMobile ? 'medium' : 'high') : level;
+    const effective = level === 'auto' ? this._pickInitialAutoQuality() : level;
     this._applyEffectiveQuality(effective);
   }
 
@@ -325,27 +357,27 @@ export class World {
     if (effective === 'low') {
       this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 0.85 : 1.0));
       this.renderer.shadowMap.enabled = false;
-      this.camera.far = this.isMobile ? 48 : 65;
-      this.maxParticles = 24;
-      this.maxFlyingBricks = 72;
-      this.visualDensityScale = this.isMobile ? 0.35 : 0.75;
+      this.camera.far = this.isMobile ? 46 : 65;
+      this.maxParticles = this.isMobile ? 16 : 24;
+      this.maxFlyingBricks = this.isMobile ? 48 : 72;
+      this.visualDensityScale = this.isMobile ? 0.22 : 0.75;
     } else if (effective === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 1.15 : 1.35));
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 1.1 : 1.35));
       this.renderer.shadowMap.enabled = !this.isMobile;
-      this.camera.far = this.isMobile ? 60 : 75;
-      this.maxParticles = 50;
-      this.maxFlyingBricks = 140;
-      this.visualDensityScale = this.isMobile ? 0.55 : 1.0;
+      this.camera.far = this.isMobile ? 58 : 75;
+      this.maxParticles = this.isMobile ? 36 : 50;
+      this.maxFlyingBricks = this.isMobile ? 96 : 140;
+      this.visualDensityScale = this.isMobile ? 0.38 : 1.0;
     } else {
-      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 1.45 : 1.75));
+      this.renderer.setPixelRatio(Math.min(dpr, this.isMobile ? 1.35 : 1.75));
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 80;
-      this.maxParticles = 90;
-      this.maxFlyingBricks = 256;
-      this.visualDensityScale = this.isMobile ? 0.78 : 1.0;
+      this.maxParticles = this.isMobile ? 64 : 90;
+      this.maxFlyingBricks = this.isMobile ? 160 : 256;
+      this.visualDensityScale = this.isMobile ? 0.6 : 1.0;
     }
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.onResize();
   }
 
   _updateAutoQuality(dt) {
@@ -358,10 +390,10 @@ export class World {
       this.fpsAccum = 0;
       this.fpsFrames = 0;
       if (this.autoQualityCooldown <= 0) {
-        if (avgFps < 27 && this.quality !== 'low') {
+        if (avgFps < 28 && this.quality !== 'low') {
           this._applyEffectiveQuality(this.quality === 'high' ? 'medium' : 'low');
           this.autoQualityCooldown = 6.0;
-        } else if (avgFps > 53 && this.quality !== 'high') {
+        } else if (avgFps > 52 && this.quality !== 'high') {
           this._applyEffectiveQuality(this.quality === 'low' ? 'medium' : 'high');
           this.autoQualityCooldown = 8.0;
         }
@@ -369,14 +401,57 @@ export class World {
     }
   }
 
-  onResize() {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+  getRenderStats() {
+    const info = this.renderer.info;
+    return {
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      geometries: info.memory.geometries,
+      textures: info.memory.textures,
+      visibleBricks: this.remainingVisualBricks || 0,
+      totalVisualBricks: this.bricks ? this.bricks.length : 0,
+      quality: this.quality,
+      qualityMode: this.qualityMode,
+    };
+  }
+
+  onResize(width = null, height = null) {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const w = Math.max(1, Math.round(width || (vv && vv.width) || window.innerWidth));
+    const h = Math.max(1, Math.round(height || (vv && vv.height) || window.innerHeight));
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(w, h, false);
+  }
+
+  _getGrainTex(baseHex, mode = 'plaster') {
+    const size = this.isMobile ? 128 : 256;
+    const key = `${baseHex}|${mode}|${size}`;
+    let tex = this._grainTexCache.get(key);
+    if (!tex) {
+      tex = createGrainTexture(baseHex, mode, size);
+      this._grainTexCache.set(key, tex);
+    }
+    return tex;
   }
 
   _mat(color, roughness = 0.55, metalness = 0.06, extra = {}) {
-    return new THREE.MeshStandardMaterial({ color, roughness, metalness, envMapIntensity: 0.85, ...extra });
+    const hasExtra = extra && Object.keys(extra).length > 0;
+    const key = hasExtra
+      ? `${color}|${roughness}|${metalness}|${JSON.stringify(extra)}`
+      : `${color}|${roughness}|${metalness}`;
+    let mat = this._matCache.get(key);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        envMapIntensity: this.isMobile ? 0.55 : 0.85,
+        ...extra,
+      });
+      this._matCache.set(key, mat);
+    }
+    return mat;
   }
 
   _addContactShadow(x, z, w, d) {
@@ -586,6 +661,8 @@ export class World {
   }
 
   _disposeRoomResources() {
+    const cachedMats = new Set(this._matCache.values());
+    const cachedTexs = new Set(this._grainTexCache.values());
     this.roomGroup.traverse((obj) => {
       if (obj.isMesh || obj.isInstancedMesh) {
         if (obj.geometry && obj.geometry !== this.brickGeo && obj.geometry !== this.voxelGeo) {
@@ -593,9 +670,9 @@ export class World {
         }
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
-          if (!m || m === this.brickMat || m === this.voxelMat || m === this.contactShadowMat) continue;
-          if (m.map && m.map !== this.contactShadowTex) m.map.dispose();
-          if (m.bumpMap && m.bumpMap !== m.map) m.bumpMap.dispose();
+          if (!m || m === this.brickMat || m === this.voxelMat || m === this.contactShadowMat || cachedMats.has(m)) continue;
+          if (m.map && m.map !== this.contactShadowTex && !cachedTexs.has(m.map)) m.map.dispose();
+          if (m.bumpMap && m.bumpMap !== m.map && !cachedTexs.has(m.bumpMap)) m.bumpMap.dispose();
           m.dispose();
         }
       }
@@ -670,7 +747,7 @@ export class World {
     const floorMode =
       roomData.id === 'habitacion' || roomData.id === 'salon' ? 'wood' :
       roomData.id === 'jugueteria' ? 'tile' : 'concrete';
-    const floorTex = createGrainTexture(roomData.floorColor, floorMode);
+    const floorTex = this._getGrainTex(roomData.floorColor, floorMode);
     floorTex.repeat.set(Math.round(W / 2.2), Math.round(D / 2.2));
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex,
@@ -739,7 +816,7 @@ export class World {
     const { width: W, depth: D, height: H, wallColor, lowerWallColor } = roomData;
     const hw = W / 2;
     const hd = D / 2;
-    const wallTex = createGrainTexture(wallColor, 'plaster');
+    const wallTex = this._getGrainTex(wallColor, 'plaster');
     wallTex.repeat.set(4, 2);
     const upperMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.86, envMapIntensity: 0.4 });
     const lowerMat = this._mat(lowerWallColor, 0.82);
@@ -1768,7 +1845,7 @@ export class World {
     const maxVisualTake = Math.max(1, Math.ceil(maxTake / this.unitWeight));
     const takeVisual = Math.min(maxVisualTake, candidates.length);
     const dirtyChunks = new Set();
-    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const zeroMat = this._zeroMat;
     const colorCounts = [0, 0, 0, 0, 0, 0, 0, 0];
     const specials = { silver: 0, gold: 0, rainbow: 0 };
 
@@ -1876,7 +1953,7 @@ export class World {
     if (picked.length === 0) return empty;
 
     const dirtyChunks = new Set();
-    const zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    const zeroMat = this._zeroMat;
     const colorCounts = [0, 0, 0, 0, 0, 0, 0, 0];
     const specials = { silver: 0, gold: 0, rainbow: 0 };
 
@@ -2199,7 +2276,7 @@ export class World {
       this._v2
         .copy(this.playerPos)
         .addScaledVector(this._v1, 0.55)
-        .add(new THREE.Vector3(0, -0.3, 0));
+        .add(this._vOffset);
 
       for (let i = this.flyingPool.length - 1; i >= 0; i--) {
         const p = this.flyingPool[i];

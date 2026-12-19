@@ -31,6 +31,10 @@ export class MobileControls {
     this.interactPointerId = null;
     this.isHoldingInteract = false;
 
+    // Cachés DOM para evitar reflows y reconstrucciones repetidas en cada frame/recogida
+    this._lastToolSig = '';
+    this._lastInteractSig = '';
+
     // Referencias DOM
     this.root = document.getElementById('mobile-controls');
     this.joyZone = document.getElementById('joy-zone');
@@ -67,7 +71,7 @@ export class MobileControls {
     this.joyPointerId = null;
     this.moveForward = 0;
     this.moveRight = 0;
-    if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+    if (this.joyKnob) this.joyKnob.style.transform = 'translate3d(0px, 0px, 0px)';
     if (this.joyBase) this.joyBase.classList.remove('active');
 
     this.lookPointerId = null;
@@ -94,6 +98,10 @@ export class MobileControls {
 
   setInteractState(visible, label = 'Usar', highlight = false) {
     if (!this.btnInteract) return;
+    const sig = `${visible ? 1 : 0}|${label}|${highlight ? 1 : 0}`;
+    if (sig === this._lastInteractSig) return;
+    this._lastInteractSig = sig;
+
     this.btnInteract.classList.toggle('hidden', !visible);
     this.btnInteract.classList.toggle('ready', Boolean(highlight));
     if (this.btnInteractLabel) this.btnInteractLabel.textContent = label;
@@ -106,6 +114,11 @@ export class MobileControls {
 
   renderToolBar(tools, ownedTools, equippedId, iconsMap, onEquip) {
     if (!this.toolBar) return;
+    let sig = `${equippedId}|`;
+    for (const t of tools) if (ownedTools[t.id]) sig += `${t.id},`;
+    if (sig === this._lastToolSig) return;
+    this._lastToolSig = sig;
+
     this.toolBar.innerHTML = '';
     for (const t of tools) {
       if (!ownedTools[t.id]) continue;
@@ -149,7 +162,7 @@ export class MobileControls {
       this.joyPointerId = null;
       this.moveForward = 0;
       this.moveRight = 0;
-      if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+      if (this.joyKnob) this.joyKnob.style.transform = 'translate3d(0px, 0px, 0px)';
       if (this.joyBase) this.joyBase.classList.remove('active');
     };
     this.joyZone.addEventListener('pointerup', releaseJoy);
@@ -243,7 +256,7 @@ export class MobileControls {
     const ny = dist > 0.001 ? (Math.sin(angle) * clamped) / maxR : 0;
 
     if (this.joyKnob) {
-      this.joyKnob.style.transform = `translate(${Math.cos(angle) * clamped}px, ${Math.sin(angle) * clamped}px)`;
+      this.joyKnob.style.transform = `translate3d(${Math.cos(angle) * clamped}px, ${Math.sin(angle) * clamped}px, 0px)`;
     }
 
     const mag = Math.hypot(nx, ny);

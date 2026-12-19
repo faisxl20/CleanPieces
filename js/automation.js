@@ -18,6 +18,11 @@ export class AutomationSystem {
   }
 
   clear() {
+    this.group.traverse((obj) => {
+      if (obj.isMesh && obj.geometry) {
+        obj.geometry.dispose();
+      }
+    });
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }

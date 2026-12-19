@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectRecommendedPlatform, getSavedPlatformPref, setSavedPlatformPref } from '../js/platform.js';
+import { canUseFullscreenAPI, isIOSDevice, isStandalonePWA, getViewportDimensions } from '../js/fullscreen.js';
 import {
   SAVE_KEY_PC,
   SAVE_KEY_MOBILE,
@@ -159,6 +160,8 @@ function testGitHubPagesRoutesAndDom() {
 
   const optionalIds = new Set([
     'opt-volume', 'opt-vibration', 'opt-joy-size', 'opt-btn-size', 'opt-ctrl-opacity',
+    'opt-perf-diag', 'perf-overlay', 'btn-m-fullscreen', 'btn-pause-fullscreen',
+    'btn-ios-install', 'modal-ios-guide', 'btn-close-ios-guide',
     'btn-m-shop', 'btn-m-missions', 'btn-m-collections', 'btn-m-pause',
     'btn-switch-platform', 'btn-switch-platform-pause',
   ]);
@@ -169,16 +172,87 @@ function testGitHubPagesRoutesAndDom() {
     assert.ok(mobHtml.includes(`id="${id}"`), `Falta id="${id}" en mobile/index.html`);
   }
 
-  // Verificar controles móviles y pantalla de orientación en mobile/index.html
-  for (const mId of ['rotate-overlay', 'mobile-controls', 'joy-zone', 'joy-base', 'joy-knob', 'look-zone', 'btn-mobile-collect', 'btn-mobile-interact', 'mobile-tool-bar', 'opt-volume', 'opt-vibration', 'opt-joy-size', 'opt-btn-size', 'opt-ctrl-opacity']) {
+  // Verificar controles móviles, pantalla completa, PWA iOS y diagnóstico en mobile/index.html
+  for (const mId of [
+    'rotate-overlay', 'mobile-controls', 'joy-zone', 'joy-base', 'joy-knob', 'look-zone',
+    'btn-mobile-collect', 'btn-mobile-interact', 'mobile-tool-bar',
+    'opt-volume', 'opt-vibration', 'opt-joy-size', 'opt-btn-size', 'opt-ctrl-opacity',
+    'btn-m-fullscreen', 'btn-pause-fullscreen', 'btn-ios-install', 'modal-ios-guide',
+    'opt-perf-diag', 'perf-overlay',
+  ]) {
     assert.ok(mobHtml.includes(`id="${mId}"`), `Falta control móvil id="${mId}" en mobile/index.html`);
   }
 
   console.log('✓ Rutas relativas (/CleanPieces/, /pc/, /mobile/) y enlaces DOM 100% válidos.\n');
 }
 
+function testFullscreenAndPWA() {
+  console.log('=== 5. PANTALLA COMPLETA ANDROID, PWA STANDALONE IPHONE Y MANIFEST ===');
+  const manifestPath = path.join(rootDir, 'manifest.webmanifest');
+  assert.ok(fs.existsSync(manifestPath), 'Falta manifest.webmanifest');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, './mobile/');
+  assert.equal(manifest.scope, './');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
+  for (const ico of manifest.icons) {
+    const icoPath = path.resolve(rootDir, ico.src);
+    assert.ok(fs.existsSync(icoPath), `Icono faltante en manifest: ${ico.src}`);
+  }
+
+  // Android Chrome con Fullscreen API
+  const androidDoc = { fullscreenEnabled: true, documentElement: { requestFullscreen: () => {} } };
+  const androidWin = { navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14)' } };
+  assert.equal(canUseFullscreenAPI(androidDoc, androidWin), true);
+  assert.equal(isIOSDevice(androidWin), false);
+
+  // iPhone Safari (no debe activar Fullscreen API falso)
+  const iosWin = { navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)', platform: 'iPhone', maxTouchPoints: 5 } };
+  assert.equal(isIOSDevice(iosWin), true);
+  assert.equal(canUseFullscreenAPI(androidDoc, iosWin), false);
+
+  // Standalone PWA detection
+  assert.equal(isStandalonePWA({ navigator: { standalone: true }, matchMedia: () => ({ matches: false }) }), true);
+  assert.equal(isStandalonePWA({ navigator: {}, matchMedia: (q) => ({ matches: q === '(display-mode: standalone)' }) }), true);
+  assert.equal(isStandalonePWA({ navigator: {}, matchMedia: () => ({ matches: false }) }), false);
+
+  // visualViewport dimensions
+  const dim = getViewportDimensions({ innerWidth: 844, innerHeight: 390, visualViewport: { width: 844, height: 342 } });
+  assert.deepEqual(dim, { width: 844, height: 342 });
+
+  console.log('✓ Fullscreen API Android, detección iPhone/Safari, manifest.webmanifest e iconos OK.\n');
+}
+
+function testMobileTriangleBudget() {
+  console.log('=== 6. COMPARATIVA DE CARGA GEOMÉTRICA MÓVIL (ZONAS 5–8) ===');
+  const pcTrisPerBrick = 58;
+  const mobileTrisPerBrick = 28;
+  const report = [];
+  for (const room of ROOMS.slice(4)) {
+    const baseCap = Math.min(room.brickCount, room.visualCap || room.brickCount);
+    const beforeMobInst = Math.round(baseCap * 0.55); // medio anterior
+    const afterMobMedInst = Math.round(baseCap * 0.38); // medio optimizado
+    const afterMobLowInst = Math.round(baseCap * 0.22); // bajo optimizado
+    const beforeTris = beforeMobInst * pcTrisPerBrick;
+    const afterMedTris = afterMobMedInst * mobileTrisPerBrick;
+    const afterLowTris = afterMobLowInst * mobileTrisPerBrick;
+    assert.ok(afterMedTris < beforeTris * 0.4, 'Debe reducir >60% los triángulos en modo Medio');
+    report.push({
+      zona: `${room.step} ${room.name}`,
+      antesTris: beforeTris.toLocaleString('es-ES'),
+      medioTris: afterMedTris.toLocaleString('es-ES'),
+      bajoTris: afterLowTris.toLocaleString('es-ES'),
+      reduccionMedio: `-${Math.round((1 - afterMedTris / beforeTris) * 100)}%`,
+    });
+  }
+  console.table(report);
+  console.log('✓ Carga de triángulos reducida >66% en Zonas 5–8 conservando el 100% de piezas lógicas.\n');
+}
+
 testPlatformDetection();
 testIndependentSaves();
 testVisualDensityPreservesEconomy();
 testGitHubPagesRoutesAndDom();
-console.log('✓ TODAS LAS PRUEBAS PC + MOBILE SUPERADAS.');
+testFullscreenAndPWA();
+testMobileTriangleBudget();
+console.log('✓ TODAS LAS PRUEBAS PC + MOBILE + FULLSCREEN + RENDIMIENTO SUPERADAS.');

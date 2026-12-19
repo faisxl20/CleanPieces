@@ -47,8 +47,11 @@ import { getCollectionSummary, FigureViewer3D } from './collections.js';
 import { AutomationSystem } from './automation.js';
 import { SpecialRewardNotifier } from './notifications.js';
 import { MobileControls } from './mobile-controls.js';
+import { MobileViewportManager } from './fullscreen.js';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
 import { World } from './world.js';
+
+const NUM_FMT = new Intl.NumberFormat('es-ES');
 
 class SoundFX {
   constructor() {
@@ -237,6 +240,19 @@ class LegoCleanGame {
     this.buildAccum = 0;
     this.snapSoundCooldown = 0;
     this.autosaveTimer = 0;
+    this.hudDirty = true;
+    this.hudRefreshTimer = 0;
+    this.missionCheckDirty = false;
+    this.missionCheckTimer = 0;
+    this.promptTimer = 0;
+    this.idleRenderTimer = 0;
+    this.perfEnabled = false;
+    this.perfOverlay = document.getElementById('perf-overlay');
+    this.perfFpsFrames = 0;
+    this.perfFpsAccum = 0;
+    this.perfAvgFps = 60;
+    this.perfLastDtMs = 16.6;
+    this.perfUpdateTimer = 0;
     this.shopMode = 'physical';
     this.shopTab = 'tools';
     this.missionTab = 'main';
@@ -258,7 +274,28 @@ class LegoCleanGame {
         })
       : null;
 
+    this.viewportMgr = this.isMobile
+      ? new MobileViewportManager({
+          onViewportChange: (w, h) => {
+            this.world.onResize(w, h);
+            if (this.mobileControls) this.mobileControls.resetAll();
+          },
+          onShowIOSGuide: () => {
+            const modal = document.getElementById('modal-ios-guide');
+            if (modal) modal.classList.remove('hidden');
+          },
+        })
+      : null;
+
     this._bindEvents();
+
+    if (this.viewportMgr) {
+      this.viewportMgr.bindButtons({
+        topFsBtn: document.getElementById('btn-m-fullscreen'),
+        pauseFsBtn: document.getElementById('btn-pause-fullscreen'),
+        iosInstallBtn: document.getElementById('btn-ios-install'),
+      });
+    }
 
     if (hasSavedGame(localStorage, this.platform)) {
       this.el.btnContinue.classList.remove('hidden');
@@ -504,6 +541,16 @@ class LegoCleanGame {
     const optVib = document.getElementById('opt-vibration');
     if (optVib) optVib.addEventListener('change', (e) => {
       this.state.settings.vibration = e.target.checked;
+    });
+    const optPerf = document.getElementById('opt-perf-diag');
+    if (optPerf) optPerf.addEventListener('change', (e) => {
+      this.perfEnabled = e.target.checked;
+      if (this.perfOverlay) this.perfOverlay.classList.toggle('hidden', !this.perfEnabled);
+    });
+    const closeIos = document.getElementById('btn-close-ios-guide');
+    if (closeIos) closeIos.addEventListener('click', () => {
+      const m = document.getElementById('modal-ios-guide');
+      if (m) m.classList.add('hidden');
     });
     const bindLayoutOpt = (id, key) => {
       const el = document.getElementById(id);
@@ -854,7 +901,7 @@ class LegoCleanGame {
       }
     }
 
-    this._checkMissions();
+    this.missionCheckDirty = true;
   }
 
   _applyReward(reward, label) {
@@ -1907,12 +1954,41 @@ class LegoCleanGame {
   }
 
   _fmtMoney(val) {
-    return `$${Math.round(val).toLocaleString('es-ES')}`;
+    return `$${NUM_FMT.format(Math.round(val))}`;
+  }
+
+  _updatePerfDiagnostics(dt) {
+    this.perfLastDtMs = dt * 1000;
+    this.perfFpsFrames++;
+    this.perfFpsAccum += dt;
+    this.perfUpdateTimer += dt;
+    if (this.perfUpdateTimer >= 0.5) {
+      const curFps = this.perfFpsAccum > 0 ? this.perfFpsFrames / this.perfFpsAccum : 0;
+      this.perfAvgFps = this.perfAvgFps * 0.75 + curFps * 0.25;
+      this.perfFpsFrames = 0;
+      this.perfFpsAccum = 0;
+      this.perfUpdateTimer = 0;
+
+      if (this.perfEnabled && this.perfOverlay) {
+        const st = this.world.getRenderStats();
+        this.perfOverlay.textContent =
+          `FPS: ${Math.round(curFps)} (med ${Math.round(this.perfAvgFps)}) | ${this.perfLastDtMs.toFixed(1)} ms\n` +
+          `Calls: ${st.drawCalls} | Tris: ${NUM_FMT.format(st.triangles)}\n` +
+          `Piezas vis.: ${NUM_FMT.format(st.visibleBricks)} | Cal: ${st.quality}${st.qualityMode === 'auto' ? ' (auto)' : ''}`;
+      }
+    }
   }
 
   _loop(now) {
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
+
+    // Ahorro energético/térmico: no renderizar cuando la pestaña está oculta o el móvil está en vertical
+    const portraitBlocked = this.isMobile && window.innerHeight > window.innerWidth;
+    if (document.hidden || portraitBlocked) {
+      requestAnimationFrame((t) => this._loop(t));
+      return;
+    }
 
     if (this.mode === 'playing') {
       this.state.playTimeSeconds = (this.state.playTimeSeconds || 0) + dt;
@@ -1929,6 +2005,7 @@ class LegoCleanGame {
         if (ch.timeLeft <= 0) {
           this.state.missions.activeChallenge = null;
           this._toast(`Tiempo agotado en ${ch.name}.`, 'warn');
+          this.hudDirty = true;
         }
       }
 
@@ -1985,7 +2062,7 @@ class LegoCleanGame {
             this._processCollectedResult(res, st.tool.id, false, false);
             this.pickupCooldown = st.cooldown;
             this.sfx.pickup(Math.min(5, res.visualCount));
-            this._updateHUD();
+            this.hudDirty = true;
           }
         }
       }
@@ -2006,7 +2083,7 @@ class LegoCleanGame {
             this._processCollectedResult(res, st.tool.id, false, false);
             this.passiveCartCooldown = 0.11;
             this.sfx.pickup(1);
-            this._updateHUD();
+            this.hudDirty = true;
           }
         }
       }
@@ -2027,7 +2104,7 @@ class LegoCleanGame {
             this._processCollectedResult(res, st.tool.id, false, false);
             this.autoMagnetCooldown = 0.075;
             this.sfx.pickup(2);
-            this._updateHUD();
+            this.hudDirty = true;
           }
         }
       }
@@ -2038,21 +2115,50 @@ class LegoCleanGame {
           const pay = Math.round(qty * getBoxValuePerBrick(this.state) * valueMult);
           this._addMoney(pay);
           this._processCollectedResult(res, null, true, false);
-          this._updateHUD();
+          this.hudDirty = true;
         },
         onMachineryCollect: (res) => {
           const pay = Math.round(res.logicalCount * getBoxValuePerBrick(this.state));
           this._addMoney(pay);
           this._processCollectedResult(res, null, false, true);
-          this._updateHUD();
+          this.hudDirty = true;
         },
       });
 
-      this._updatePrompt();
+      // Comprobación de misiones y refresco de HUD/prompt por intervalos (evita reflows 60×/s)
+      this.missionCheckTimer += dt;
+      if (this.missionCheckDirty && this.missionCheckTimer >= 0.35) {
+        this.missionCheckDirty = false;
+        this.missionCheckTimer = 0;
+        this._checkMissions();
+        this.hudDirty = true;
+      }
+
+      this.hudRefreshTimer += dt;
+      if (this.hudDirty && this.hudRefreshTimer >= 0.1) {
+        this.hudDirty = false;
+        this.hudRefreshTimer = 0;
+        this._updateHUD();
+      }
+
+      this.promptTimer += dt;
+      if (!this.isMobile || this.promptTimer >= 0.08) {
+        this.promptTimer = 0;
+        this._updatePrompt();
+      }
+
       this._updateAssemblyHold(dt);
       this.world.update(dt, isMoving, usingTool, false);
+      if (this.perfEnabled) this._updatePerfDiagnostics(dt);
+    } else if (this.mode === 'title') {
+      this.world.update(dt, false, false, true);
     } else {
-      this.world.update(dt, false, false, this.mode === 'title');
+      // En pausa o modales, reducir render a ~4 FPS para evitar sobrecalentamiento en móvil
+      this.idleRenderTimer += dt;
+      if (this.idleRenderTimer >= 0.25) {
+        this.idleRenderTimer = 0;
+        this.world.update(0.016, false, false, false);
+      }
     }
 
     requestAnimationFrame((t) => this._loop(t));
