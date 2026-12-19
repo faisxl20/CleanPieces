@@ -1,7 +1,10 @@
-/* === CLEANPIECES MOBILE — INTERFAZ HORIZONTAL Y CONTROLES TÁCTILES MULTITOUCH === */
+/* === CLEANPIECES MOBILE — REDISEÑO ERGONÓMICO HORIZONTAL (IPHONE + ANDROID) === */
 
 .mobile-mode,
-.mobile-mode #game-canvas {
+.mobile-mode body {
+  width: var(--app-width, 100vw);
+  height: var(--app-height, 100dvh);
+  overflow: hidden;
   overscroll-behavior: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -9,7 +12,18 @@
 }
 
 .mobile-mode #game-canvas {
+  width: var(--app-width, 100vw);
+  height: var(--app-height, 100dvh);
   touch-action: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 /* Pantalla de aviso cuando el móvil está en vertical */
@@ -51,132 +65,283 @@
   }
 }
 
-/* HUD compacto respetando safe areas (notch / cámara frontal / barras) */
+/* === HUD COMPACTO RESPETANDO DYNAMIC ISLAND, NOTCH Y HOME INDICATOR === */
 .mobile-hud {
   padding:
-    max(8px, env(safe-area-inset-top))
-    max(12px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom))
-    max(12px, env(safe-area-inset-left));
+    max(6px, env(safe-area-inset-top))
+    max(10px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  justify-content: flex-start;
 }
 
+.mobile-hud .hud-top {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.m-left-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Progreso de zona ultra-compacto (1 sola fila + micro barra) */
 .mobile-hud .room-badge {
-  width: 210px;
-  padding: 6px 9px;
+  width: auto;
+  min-width: 148px;
+  max-width: 196px;
+  padding: 5px 8px;
+  background: rgba(246, 242, 232, 0.88);
+}
+
+.mobile-hud .room-badge-head {
+  margin-bottom: 4px;
+  gap: 5px;
+}
+
+.mobile-hud .step-tag {
+  font-size: 9px;
+  padding: 1px 5px;
 }
 
 .mobile-hud .room-name {
-  font-size: 13.5px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+.room-pct-inline {
+  margin-left: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.progress-track.micro {
+  height: 5px;
+  border-width: 1.5px;
+}
+
+/* Indicador de misión compacto y desplegable */
 .mobile-hud .mission-mini {
-  width: 210px;
+  width: auto;
+  max-width: 220px;
   padding: 5px 8px;
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  background: rgba(246, 242, 232, 0.88);
+  touch-action: manipulation;
+}
+
+.mobile-hud .mission-mini-head {
+  gap: 5px;
+  font-size: 11px;
+}
+
+.mission-caret {
+  font-size: 10px;
+  color: var(--ink-muted);
+  transition: transform 0.15s ease;
+}
+
+.mobile-hud .mission-mini.expanded .mission-caret {
+  transform: rotate(180deg);
+}
+
+.mission-expand-body {
+  display: none;
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line);
+}
+
+.mobile-hud .mission-mini.expanded .mission-expand-body {
+  display: block;
+}
+
+.mission-expand-body strong {
+  display: block;
+  font-size: 11.5px;
 }
 
 .mobile-hud .mission-mini-sub {
-  display: none;
+  display: block;
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
+/* Mini figura en mesa bajo la barra izquierda (solo cuando hay figura activa) */
+.mobile-hud .figure-mini {
+  justify-self: start;
+  width: 168px;
+  padding: 4px 8px;
+  background: rgba(246, 242, 232, 0.88);
+}
+
+.mobile-hud .figure-mini-head {
+  margin-bottom: 3px;
+  font-size: 11px;
+  gap: 5px;
+}
+
+.fig-inline-val {
+  margin-left: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+/* Arriba derecha: dinero + recursos + botones de menú compactos y agrupados */
+.m-top-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.m-res-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .mobile-hud .money-badge {
-  padding: 5px 10px;
-  font-size: 15px;
+  padding: 4px 8px;
+  font-size: 13.5px;
+  background: rgba(246, 242, 232, 0.9);
 }
 
 .mobile-hud .special-pill {
-  padding: 5px 8px;
-  font-size: 11px;
-  gap: 6px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  gap: 5px;
+  background: rgba(246, 242, 232, 0.9);
+}
+
+.mobile-hud .fever-pill,
+.mobile-hud .blessing-pill {
+  padding: 3px 7px;
+  font-size: 10px;
 }
 
 .mobile-menu-bar {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   pointer-events: auto;
 }
 
 .m-top-btn {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: rgba(246, 242, 232, 0.95);
+  border-radius: 7px;
+  background: rgba(246, 242, 232, 0.92);
   box-shadow: var(--shadow-sm);
-  font-size: 18px;
+  font-size: 15px;
   display: grid;
   place-items: center;
   cursor: pointer;
   touch-action: manipulation;
 }
 
+.m-top-btn.ios-pill {
+  background: #dbeafe;
+}
+
 .m-top-btn:active {
-  transform: scale(0.94);
+  transform: scale(0.93);
   background: var(--yellow);
 }
 
-/* Zona inferior central en móvil (sin tapar joystick ni botones de acción) */
-.mobile-hud-bottom {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 8px;
-  padding-bottom: 46px; /* espacio para la barra rápida de herramientas */
+/* Indicador de capacidad trasladado a la esquina inferior derecha, sobre los botones de acción */
+.m-cap-dock {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(96px, calc(env(safe-area-inset-bottom) + 92px));
+  z-index: 16;
+  pointer-events: none;
 }
 
-.mobile-hud .tool-dock {
-  width: 205px;
-  padding: 6px 9px;
+.m-cap-dock .tool-dock {
+  width: 136px;
+  padding: 5px 8px;
+  background: rgba(246, 242, 232, 0.88);
 }
 
-.mobile-hud .tool-icon-box {
-  width: 28px;
-  height: 28px;
+.m-cap-dock .tool-dock-info {
+  gap: 6px;
+  margin-bottom: 4px;
 }
 
-.mobile-hud .tool-dock-name {
-  font-size: 13px;
+.m-cap-dock .tool-icon-box {
+  width: 24px;
+  height: 24px;
 }
 
-.mobile-hud .tool-dock-qty {
-  font-size: 14px;
+.m-cap-dock .tool-icon-box svg {
+  width: 15px;
+  height: 15px;
 }
 
-.mobile-hud .figure-mini {
-  width: 170px;
-  padding: 6px 8px;
+.m-cap-dock .tool-dock-qty {
+  font-size: 12.5px;
 }
 
-/* Capa de controles táctiles multitouch */
+.m-cap-dock .tool-dock-qty small {
+  font-size: 10px;
+}
+
+/* Retícula y aviso contextual compactos para no tapar el centro */
+.mobile-hud .interact-prompt {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.mobile-hud .toast-stack {
+  top: max(46px, calc(env(safe-area-inset-top) + 42px));
+}
+
+.mobile-mode .special-toast-stack {
+  top: max(84px, calc(env(safe-area-inset-top) + 78px));
+  right: max(10px, env(safe-area-inset-right));
+}
+
+/* === CONTROLES TÁCTILES MULTITOUCH ERGONÓMICOS === */
 .mobile-controls {
   --joy-scale: 1;
   --btn-scale: 1;
-  --ctrl-opacity: 0.85;
+  --ctrl-opacity: 0.82;
   position: fixed;
   inset: 0;
   z-index: 15;
   pointer-events: none;
 }
 
+/* Zona izquierda: Joystick compacto y cómodo (no invade el centro) */
 .joy-zone {
   position: fixed;
   left: 0;
   bottom: 0;
-  width: 42vw;
+  width: 38vw;
   height: 62vh;
   pointer-events: auto;
   touch-action: none;
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  padding: 0 0 max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  padding: 0 0 max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 
 .joy-base {
-  width: calc(122px * var(--joy-scale));
-  height: calc(122px * var(--joy-scale));
+  width: calc(96px * var(--joy-scale));
+  height: calc(96px * var(--joy-scale));
   border-radius: 50%;
-  background: rgba(246, 242, 232, 0.34);
-  border: 3px solid rgba(30, 34, 41, 0.72);
+  background: rgba(246, 242, 232, 0.28);
+  border: 2.5px solid rgba(30, 34, 41, 0.68);
   display: grid;
   place-items: center;
   opacity: var(--ctrl-opacity);
@@ -188,30 +353,32 @@
 }
 
 .joy-knob {
-  width: calc(52px * var(--joy-scale));
-  height: calc(52px * var(--joy-scale));
+  width: calc(40px * var(--joy-scale));
+  height: calc(40px * var(--joy-scale));
   border-radius: 50%;
   background: rgba(246, 242, 232, 0.92);
-  border: 3px solid var(--ink);
-  box-shadow: 0 3px 0 rgba(30, 34, 41, 0.75);
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 2px 0 rgba(30, 34, 41, 0.72);
 }
 
+/* Zona derecha de cámara: amplia y libre de interferencias */
 .look-zone {
   position: fixed;
   right: 0;
-  top: 56px;
+  top: 76px;
   bottom: 0;
-  width: 58vw;
+  width: 62vw;
   pointer-events: auto;
   touch-action: none;
 }
 
+/* Botones de acción en arco horizontal cómodo (no apilados hacia arriba) */
 .mobile-action-pad {
   position: fixed;
-  right: max(18px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: flex-end;
   gap: 10px;
   pointer-events: none;
@@ -221,22 +388,22 @@
 .m-action-btn {
   pointer-events: auto;
   touch-action: none;
-  border: 3px solid var(--ink);
+  border: 2.5px solid var(--ink);
   border-radius: 50%;
   font-family: 'Fredoka', sans-serif;
   font-weight: 700;
   color: var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 2.5px 2.5px 0 var(--ink);
   display: grid;
   place-items: center;
   cursor: pointer;
 }
 
 .m-action-btn.collect {
-  width: calc(88px * var(--btn-scale));
-  height: calc(88px * var(--btn-scale));
+  width: calc(74px * var(--btn-scale));
+  height: calc(74px * var(--btn-scale));
   background: var(--yellow);
-  font-size: calc(13px * var(--btn-scale));
+  font-size: calc(11.5px * var(--btn-scale));
 }
 
 .m-action-btn.collect.pressed {
@@ -245,10 +412,10 @@
 }
 
 .m-action-btn.interact {
-  width: calc(68px * var(--btn-scale));
-  height: calc(68px * var(--btn-scale));
+  width: calc(58px * var(--btn-scale));
+  height: calc(58px * var(--btn-scale));
   background: var(--card);
-  font-size: calc(12px * var(--btn-scale));
+  font-size: calc(11px * var(--btn-scale));
 }
 
 .m-action-btn.interact.ready {
@@ -260,46 +427,64 @@
   transform: scale(0.93);
 }
 
-/* Barra rápida de herramientas en la parte inferior central */
+/* Barra rápida de herramientas compacta pegada al borde inferior centro */
 .mobile-tool-bar {
   position: fixed;
   left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  bottom: max(6px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   display: flex;
-  gap: 6px;
+  gap: 5px;
   pointer-events: auto;
   opacity: var(--ctrl-opacity);
 }
 
 .m-tool-btn {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border: 2px solid var(--ink);
-  border-radius: 8px;
-  background: rgba(246, 242, 232, 0.92);
+  border-radius: 7px;
+  background: rgba(246, 242, 232, 0.9);
   display: grid;
   place-items: center;
-  padding: 5px;
+  padding: 4px;
   cursor: pointer;
   touch-action: manipulation;
 }
 
 .m-tool-btn svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .m-tool-btn.active {
   background: var(--yellow);
-  transform: translateY(-3px);
-  box-shadow: 0 3px 0 var(--ink);
+  transform: translateY(-2px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+/* Diagnóstico FPS/GPU discreto */
+.perf-overlay {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  top: max(48px, calc(env(safe-area-inset-top) + 44px));
+  z-index: 22;
+  margin: 0;
+  padding: 4px 7px;
+  background: rgba(18, 22, 28, 0.84);
+  color: #a7f3d0;
+  border: 1.5px solid #334155;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  line-height: 1.3;
+  pointer-events: none;
 }
 
 /* Modales cómodos y con scroll táctil fluido en pantallas móviles */
 .mobile-mode .manual-sheet {
   max-height: 92vh;
-  width: min(720px, 96vw);
+  width: min(700px, 94vw);
 }
 
 .mobile-mode .shop-body,
@@ -311,55 +496,19 @@
 }
 
 .mobile-settings-sheet .scrollable-controls {
-  max-height: 58vh;
+  max-height: 54vh;
 }
 
 .mobile-cover {
-  padding: 16px 20px;
+  padding: 14px 18px;
   max-height: 92vh;
   overflow-y: auto;
 }
 
 .mobile-cover .cover-brand {
-  padding: 10px 0 12px;
+  padding: 8px 0 10px;
 }
 
 .mobile-cover .cover-brand h1 {
-  font-size: 38px;
-}
-
-.mobile-mode .special-toast-stack {
-  top: 56px;
-  right: max(12px, env(safe-area-inset-right));
-}
-
-
-/* === PANTALLA COMPLETA DINÁMICA (dvh / visualViewport) Y PANEL DIAGNÓSTICO === */
-.mobile-mode,
-.mobile-mode body {
-  width: var(--app-width, 100vw);
-  height: var(--app-height, 100dvh);
-  overflow: hidden;
-}
-
-.mobile-mode #game-canvas {
-  width: var(--app-width, 100vw);
-  height: var(--app-height, 100dvh);
-}
-
-.perf-overlay {
-  position: fixed;
-  left: max(12px, env(safe-area-inset-left));
-  top: max(106px, calc(env(safe-area-inset-top) + 96px));
-  z-index: 22;
-  margin: 0;
-  padding: 5px 8px;
-  background: rgba(18, 22, 28, 0.84);
-  color: #a7f3d0;
-  border: 1.5px solid #334155;
-  border-radius: 6px;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10.5px;
-  line-height: 1.35;
-  pointer-events: none;
+  font-size: 36px;
 }

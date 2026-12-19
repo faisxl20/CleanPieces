@@ -36,63 +36,85 @@
     </div>
   </div>
 
-  <!-- HUD COMPACTO MÓVIL -->
+  <!-- HUD REDISEÑADO PARA MÓVIL HORIZONTAL (CENTRO 100% DESPEJADO) -->
   <div id="hud" class="hud hidden mobile-hud">
     <div class="hud-top">
+      <!-- Arriba izquierda: progreso compacto + misión desplegable + figura activa -->
       <div class="hud-top-left">
-        <div class="sheet-card room-badge">
-          <div class="room-badge-head">
-            <span class="step-tag" id="hud-room-step">ZONA 01</span>
-            <span class="room-name" id="hud-room-name">Habitación</span>
+        <div class="m-left-row">
+          <div class="sheet-card room-badge">
+            <div class="room-badge-head">
+              <span class="step-tag" id="hud-room-step">ZONA 01</span>
+              <span class="room-name" id="hud-room-name">Habitación</span>
+              <strong class="room-pct-inline" id="hud-room-pct">0%</strong>
+            </div>
+            <div class="progress-track micro">
+              <div class="progress-fill" id="hud-room-bar"></div>
+            </div>
+            <span class="sr-only" id="hud-room-count">0 / 4.800</span>
           </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="hud-room-bar"></div>
-          </div>
-          <div class="room-badge-foot">
-            <span id="hud-room-count">0 / 4.800</span>
-            <strong id="hud-room-pct">0%</strong>
-          </div>
+
+          <!-- Indicador compacto y desplegable de misión -->
+          <button type="button" class="sheet-card mission-mini" id="hud-mission-mini" aria-expanded="false">
+            <div class="mission-mini-head">
+              <span class="mini-tag blue" id="hud-mission-tag">MISIÓN</span>
+              <span class="mission-mini-pct" id="hud-mission-prog">0/60</span>
+              <span class="mission-caret" aria-hidden="true">▾</span>
+            </div>
+            <div class="mission-expand-body">
+              <strong id="hud-mission-title">Primeros ladrillos</strong>
+              <div class="mission-mini-sub" id="hud-mission-sub">Recoge 60 piezas del suelo y véndelas.</div>
+            </div>
+          </button>
         </div>
 
-        <div class="sheet-card mission-mini" id="hud-mission-mini">
-          <div class="mission-mini-head">
-            <span class="mini-tag blue" id="hud-mission-tag">MISIÓN</span>
-            <strong id="hud-mission-title">Primeros ladrillos</strong>
-            <span class="mission-mini-pct" id="hud-mission-prog">0/60</span>
+        <div class="sheet-card figure-mini hidden" id="hud-figure-mini">
+          <div class="figure-mini-head">
+            <span class="mini-tag">MESA</span>
+            <strong id="hud-figure-name">Patito</strong>
+            <span class="fig-inline-val" id="hud-figure-value">+$1.250</span>
           </div>
-          <div class="mission-mini-sub" id="hud-mission-sub">Recoge 60 piezas del suelo y véndelas.</div>
+          <div class="progress-track micro">
+            <div class="progress-fill green" id="hud-figure-bar"></div>
+          </div>
+          <span class="sr-only" id="hud-figure-count">0 / 500</span>
         </div>
       </div>
 
+      <!-- Arriba derecha: dinero + recursos + menús táctiles agrupados -->
       <div class="hud-top-right">
-        <div class="sheet-card fever-pill hidden" id="hud-fever-pill">
-          <span>FIEBRE ×1.25</span>
-          <strong id="hud-fever-time">12s</strong>
-        </div>
-        <div class="sheet-card special-pill" id="hud-special-pill">
-          <span class="sp-chip silver" id="hud-sp-silver">● 0</span>
-          <span class="sp-chip gold" id="hud-sp-gold">● 0</span>
-          <span class="sp-chip rainbow" id="hud-sp-rainbow">● 0</span>
-        </div>
-        <div class="sheet-card blessing-pill hidden" id="hud-blessing-pill">
-          <span class="blessing-dot"></span>
-          <span id="hud-blessing-name"></span>
-        </div>
-        <div class="sheet-card money-badge">
-          <span id="hud-money">$0</span>
-        </div>
-        <!-- Botones táctiles de menús y pantalla completa -->
-        <div class="mobile-menu-bar">
-          <button type="button" class="m-top-btn hidden" id="btn-m-fullscreen" aria-label="Pantalla completa">⛶</button>
-          <button type="button" class="m-top-btn" id="btn-m-shop" aria-label="Tienda">🛒</button>
-          <button type="button" class="m-top-btn" id="btn-m-missions" aria-label="Misiones">📋</button>
-          <button type="button" class="m-top-btn" id="btn-m-collections" aria-label="Colecciones">🏆</button>
-          <button type="button" class="m-top-btn" id="btn-m-pause" aria-label="Pausa y ajustes">⚙️</button>
+        <div class="m-top-cluster">
+          <div class="m-res-row">
+            <div class="sheet-card fever-pill hidden" id="hud-fever-pill">
+              <span>×1.25</span>
+              <strong id="hud-fever-time">12s</strong>
+            </div>
+            <div class="sheet-card blessing-pill hidden" id="hud-blessing-pill">
+              <span class="blessing-dot"></span>
+              <span id="hud-blessing-name"></span>
+            </div>
+            <div class="sheet-card special-pill" id="hud-special-pill">
+              <span class="sp-chip silver" id="hud-sp-silver">●0</span>
+              <span class="sp-chip gold" id="hud-sp-gold">●0</span>
+              <span class="sp-chip rainbow" id="hud-sp-rainbow">●0</span>
+            </div>
+            <div class="sheet-card money-badge">
+              <span id="hud-money">$0</span>
+            </div>
+          </div>
+          <div class="mobile-menu-bar">
+            <button type="button" class="m-top-btn hidden" id="btn-m-fullscreen" aria-label="Pantalla completa">⛶</button>
+            <button type="button" class="m-top-btn ios-pill hidden" id="btn-m-ios-install" aria-label="Instalar App sin barras">📲</button>
+            <button type="button" class="m-top-btn" id="btn-m-shop" aria-label="Tienda">🛒</button>
+            <button type="button" class="m-top-btn" id="btn-m-missions" aria-label="Misiones">📋</button>
+            <button type="button" class="m-top-btn" id="btn-m-collections" aria-label="Colecciones">🏆</button>
+            <button type="button" class="m-top-btn" id="btn-m-pause" aria-label="Pausa y ajustes">⚙️</button>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Retícula e indicador contextual -->
+    <!-- Centro despejado: solo retícula y aviso contextual breve -->
     <div class="crosshair-wrap">
       <div class="crosshair" id="crosshair"></div>
       <div class="assembly-meter hidden" id="assembly-meter">
@@ -114,35 +136,19 @@
     <div class="special-toast-stack" id="special-toast-stack"></div>
     <pre class="perf-overlay hidden" id="perf-overlay"></pre>
 
-    <!-- Barra inferior compacta (centro: carga + barra rápida de herramientas + mini figura) -->
-    <div class="hud-bottom mobile-hud-bottom">
+    <!-- Indicador de capacidad trasladado a la esquina inferior derecha (sobre los botones de acción) -->
+    <div class="m-cap-dock">
       <div class="sheet-card tool-dock">
         <div class="tool-dock-info">
           <div class="tool-icon-box" id="hud-tool-icon"></div>
-          <div>
-            <div class="tool-dock-name" id="hud-tool-name">Mano</div>
-            <div class="tool-dock-sub" id="hud-tool-sub">Carga</div>
-          </div>
           <div class="tool-dock-qty">
             <span id="hud-carried">0</span><small id="hud-cap">/ 20</small>
           </div>
+          <span class="sr-only" id="hud-tool-name">Mano</span>
+          <span class="sr-only" id="hud-tool-sub">Carga</span>
         </div>
-        <div class="progress-track">
+        <div class="progress-track micro">
           <div class="progress-fill yellow" id="hud-cap-bar"></div>
-        </div>
-      </div>
-
-      <div class="sheet-card figure-mini hidden" id="hud-figure-mini">
-        <div class="figure-mini-head">
-          <span class="mini-tag">MESA</span>
-          <strong id="hud-figure-name">Patito</strong>
-        </div>
-        <div class="progress-track thin">
-          <div class="progress-fill green" id="hud-figure-bar"></div>
-        </div>
-        <div class="figure-mini-foot">
-          <span id="hud-figure-count">0 / 500</span>
-          <span id="hud-figure-value">+$1.250</span>
         </div>
       </div>
     </div>
@@ -465,6 +471,6 @@
 
   <div id="step-fade" class="step-fade"></div>
 
-  <script type="module" src="../js/game.js?v=20261219b"></script>
+  <script type="module" src="../js/game.js?v=20261219c"></script>
 </body>
 </html>

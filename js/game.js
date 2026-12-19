@@ -294,6 +294,7 @@ class LegoCleanGame {
         topFsBtn: document.getElementById('btn-m-fullscreen'),
         pauseFsBtn: document.getElementById('btn-pause-fullscreen'),
         iosInstallBtn: document.getElementById('btn-ios-install'),
+        topIosBtn: document.getElementById('btn-m-ios-install'),
       });
     }
 
@@ -384,6 +385,15 @@ class LegoCleanGame {
     bindTouchMenu('btn-m-missions', () => this._openMissionsModal());
     bindTouchMenu('btn-m-collections', () => this._openCollectionsModal());
     bindTouchMenu('btn-m-pause', () => this._openPause());
+
+    // Desplegable compacto del indicador de misión en móvil
+    if (this.isMobile && this.el.missionMini) {
+      this.el.missionMini.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = this.el.missionMini.classList.toggle('expanded');
+        this.el.missionMini.setAttribute('aria-expanded', String(open));
+      });
+    }
 
     // Desbloqueo seguro de audio en iOS Safari / Android Chrome al primer toque
     window.addEventListener('pointerdown', () => this.sfx.unlock(), { once: true });

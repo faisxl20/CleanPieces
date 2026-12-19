@@ -74,10 +74,11 @@ export class MobileViewportManager {
     }
   }
 
-  bindButtons({ topFsBtn, pauseFsBtn, iosInstallBtn } = {}) {
+  bindButtons({ topFsBtn, pauseFsBtn, iosInstallBtn, topIosBtn } = {}) {
     this.topFsBtn = topFsBtn || null;
     this.pauseFsBtn = pauseFsBtn || null;
     this.iosInstallBtn = iosInstallBtn || null;
+    this.topIosBtn = topIosBtn || null;
 
     if (this.fullscreenSupported && !this.standalone) {
       const handleToggle = () => this.toggleFullscreen();
@@ -90,6 +91,7 @@ export class MobileViewportManager {
         this.pauseFsBtn.addEventListener('click', handleToggle);
       }
       if (this.iosInstallBtn) this.iosInstallBtn.classList.add('hidden');
+      if (this.topIosBtn) this.topIosBtn.classList.add('hidden');
     } else if (!this.standalone && this.isIOS) {
       // iPhone/Safari: ocultar botón de Fullscreen API no soportado y mostrar guía PWA
       if (this.topFsBtn) this.topFsBtn.classList.add('hidden');
@@ -98,11 +100,16 @@ export class MobileViewportManager {
         this.iosInstallBtn.classList.remove('hidden');
         this.iosInstallBtn.addEventListener('click', () => this.onShowIOSGuide());
       }
+      if (this.topIosBtn) {
+        this.topIosBtn.classList.remove('hidden');
+        this.topIosBtn.addEventListener('click', () => this.onShowIOSGuide());
+      }
     } else {
       // Ya abierto en modo standalone o sin soporte
       if (this.topFsBtn) this.topFsBtn.classList.add('hidden');
       if (this.pauseFsBtn) this.pauseFsBtn.classList.add('hidden');
       if (this.iosInstallBtn) this.iosInstallBtn.classList.add('hidden');
+      if (this.topIosBtn) this.topIosBtn.classList.add('hidden');
     }
 
     this._updateButtonLabels();

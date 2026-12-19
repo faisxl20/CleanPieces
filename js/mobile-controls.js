@@ -18,7 +18,7 @@ export class MobileControls {
     this.joyPointerId = null;
     this.joyOriginX = 0;
     this.joyOriginY = 0;
-    this.joyMaxRadius = 46;
+    this.joyMaxRadius = 36;
 
     // Estado de cámara táctil
     this.lookPointerId = null;
@@ -64,7 +64,7 @@ export class MobileControls {
     this.root.style.setProperty('--joy-scale', String(joystickSize));
     this.root.style.setProperty('--btn-scale', String(buttonSize));
     this.root.style.setProperty('--ctrl-opacity', String(controlsOpacity));
-    this.joyMaxRadius = Math.round(46 * joystickSize);
+    this.joyMaxRadius = Math.round(36 * joystickSize);
   }
 
   resetAll() {

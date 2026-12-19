@@ -162,7 +162,7 @@ function testGitHubPagesRoutesAndDom() {
   const optionalIds = new Set([
     'opt-volume', 'opt-vibration', 'opt-joy-size', 'opt-btn-size', 'opt-ctrl-opacity',
     'opt-perf-diag', 'perf-overlay', 'btn-m-fullscreen', 'btn-pause-fullscreen',
-    'btn-ios-install', 'modal-ios-guide', 'btn-close-ios-guide',
+    'btn-ios-install', 'btn-m-ios-install', 'modal-ios-guide', 'btn-close-ios-guide',
     'btn-m-shop', 'btn-m-missions', 'btn-m-collections', 'btn-m-pause',
     'btn-switch-platform', 'btn-switch-platform-pause',
   ]);
