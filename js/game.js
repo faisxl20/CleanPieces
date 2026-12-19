@@ -49,7 +49,7 @@ import { SpecialRewardNotifier } from './notifications.js';
 import { MobileControls } from './mobile-controls.js';
 import { MobileViewportManager } from './fullscreen.js';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
-import { World } from './world.js?v=20261219b';
+import { World } from './world.js?v=20261219d';
 
 const NUM_FMT = new Intl.NumberFormat('es-ES');
 

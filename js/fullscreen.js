@@ -157,9 +157,24 @@ export class MobileViewportManager {
 
     window.addEventListener('resize', () => this._scheduleSync());
     window.addEventListener('orientationchange', () => {
-      setTimeout(() => this._scheduleSync(), 120);
+      setTimeout(() => this._scheduleSync(), 100);
       setTimeout(() => this._scheduleSync(), 350);
     });
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === 'function') {
+      window.screen.orientation.addEventListener('change', () => {
+        setTimeout(() => this._scheduleSync(), 100);
+        setTimeout(() => this._scheduleSync(), 350);
+      });
+    }
+    if (typeof window.matchMedia === 'function') {
+      const mq = window.matchMedia('(orientation: landscape)');
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', () => {
+          setTimeout(() => this._scheduleSync(), 80);
+          setTimeout(() => this._scheduleSync(), 300);
+        });
+      }
+    }
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', () => this._scheduleSync());
     }
