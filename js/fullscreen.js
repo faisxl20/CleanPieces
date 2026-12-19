@@ -31,10 +31,20 @@ export function canUseFullscreenAPI(doc = typeof document !== 'undefined' ? docu
 export function getViewportDimensions(win = typeof window !== 'undefined' ? window : null) {
   if (!win) return { width: 1280, height: 720, top: 0, left: 0 };
   const vv = win.visualViewport;
-  const width = Math.round((vv && vv.width) || win.innerWidth || 1280);
+  const standalone = isStandalonePWA(win);
+  if (standalone) {
+    // En PWA standalone iOS, innerWidth/innerHeight llenan de borde a borde con viewport-fit=cover
+    return {
+      width: Math.round(win.innerWidth || (vv && vv.width) || 1280),
+      height: Math.round(win.innerHeight || (vv && vv.height) || 720),
+      top: 0,
+      left: 0,
+    };
+  }
+  const width = Math.round(Math.max(win.innerWidth || 0, (vv && vv.width) || 0) || 1280);
   const height = Math.round((vv && vv.height) || win.innerHeight || 720);
   const top = Math.round((vv && vv.offsetTop) || 0);
-  const left = Math.round((vv && vv.offsetLeft) || 0);
+  const left = 0;
   return { width, height, top, left };
 }
 
@@ -130,15 +140,25 @@ export class MobileViewportManager {
 
   syncViewport() {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    if (document.body) {
+      document.body.classList.toggle('pwa-standalone', this.standalone);
+    }
     if (window.scrollX !== 0 || window.scrollY !== 0) {
       try { window.scrollTo(0, 0); } catch { /* ignore */ }
     }
     const { width, height, top, left } = getViewportDimensions(window);
     const root = document.documentElement.style;
-    root.setProperty('--vv-w', `${width}px`);
-    root.setProperty('--vv-h', `${height}px`);
-    root.setProperty('--vv-top', `${top}px`);
-    root.setProperty('--vv-left', `${left}px`);
+    if (this.standalone) {
+      root.removeProperty('--vv-w');
+      root.removeProperty('--vv-h');
+      root.removeProperty('--vv-top');
+      root.removeProperty('--vv-left');
+    } else {
+      root.setProperty('--vv-w', `${width}px`);
+      root.setProperty('--vv-h', `${height}px`);
+      root.setProperty('--vv-top', `${top}px`);
+      root.setProperty('--vv-left', `${left}px`);
+    }
     this.onViewportChange(width, height);
   }
 

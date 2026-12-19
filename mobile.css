@@ -3,13 +3,13 @@
 html,
 body.mobile-mode {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
+  background: #14171d;
   overscroll-behavior: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -20,8 +20,8 @@ body.mobile-mode {
   position: fixed;
   top: var(--vv-top, 0px);
   left: var(--vv-left, 0px);
-  width: var(--vv-w, 100vw) !important;
-  height: var(--vv-h, 100dvh) !important;
+  width: var(--vv-w, 100%) !important;
+  height: var(--vv-h, 100%) !important;
   display: block;
   touch-action: none;
 }
@@ -32,10 +32,25 @@ body.mobile-mode {
 .mobile-mode .rotate-overlay {
   top: var(--vv-top, 0px);
   left: var(--vv-left, 0px);
-  width: var(--vv-w, 100vw);
-  height: var(--vv-h, 100dvh);
+  width: var(--vv-w, 100%);
+  height: var(--vv-h, 100%);
   right: auto;
   bottom: auto;
+}
+
+/* En app instalada en pantalla de inicio (PWA standalone), llenar 100% de borde a borde sin recortes */
+body.mobile-mode.pwa-standalone #game-canvas,
+body.mobile-mode.pwa-standalone .mobile-hud,
+body.mobile-mode.pwa-standalone .mobile-controls,
+body.mobile-mode.pwa-standalone .overlay,
+body.mobile-mode.pwa-standalone .rotate-overlay {
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .sr-only {

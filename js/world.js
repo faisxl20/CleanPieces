@@ -416,9 +416,12 @@ export class World {
   }
 
   onResize(width = null, height = null) {
+    const cw = this.canvas ? this.canvas.clientWidth : 0;
+    const ch = this.canvas ? this.canvas.clientHeight : 0;
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const w = Math.max(1, Math.round(width || (vv && vv.width) || window.innerWidth));
-    const h = Math.max(1, Math.round(height || (vv && vv.height) || window.innerHeight));
+    const isStandalone = typeof document !== 'undefined' && document.body && document.body.classList.contains('pwa-standalone');
+    const w = Math.max(1, Math.round(isStandalone ? (cw || window.innerWidth) : (width || cw || (vv && vv.width) || window.innerWidth)));
+    const h = Math.max(1, Math.round(isStandalone ? (ch || window.innerHeight) : (height || ch || (vv && vv.height) || window.innerHeight)));
     this._lastViewportW = w;
     this._lastViewportH = h;
     this.camera.aspect = w / h;
@@ -2235,10 +2238,11 @@ export class World {
 
   update(dt, isMoving, isUsingTool, titleMode = false) {
     if (this.contextLost) return;
-    // Auto-corrección inmediata tras giro o aparición/ocultación de barras de Safari iOS
+    // Auto-corrección inmediata tras giro o cambio de barras (tanto en Safari navegador como en PWA standalone)
+    const isStandalone = typeof document !== 'undefined' && document.body && document.body.classList.contains('pwa-standalone');
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const curW = Math.round((vv && vv.width) || window.innerWidth);
-    const curH = Math.round((vv && vv.height) || window.innerHeight);
+    const curW = Math.round(isStandalone ? ((this.canvas && this.canvas.clientWidth) || window.innerWidth) : ((vv && vv.width) || window.innerWidth));
+    const curH = Math.round(isStandalone ? ((this.canvas && this.canvas.clientHeight) || window.innerHeight) : ((vv && vv.height) || window.innerHeight));
     if (curW !== this._lastViewportW || curH !== this._lastViewportH) {
       this.onResize(curW, curH);
     }

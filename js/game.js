@@ -47,9 +47,9 @@ import { getCollectionSummary, FigureViewer3D } from './collections.js';
 import { AutomationSystem } from './automation.js';
 import { SpecialRewardNotifier } from './notifications.js';
 import { MobileControls } from './mobile-controls.js';
-import { MobileViewportManager } from './fullscreen.js?v=20261219e';
+import { MobileViewportManager } from './fullscreen.js?v=20261219f';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
-import { World } from './world.js?v=20261219e';
+import { World } from './world.js?v=20261219f';
 
 const NUM_FMT = new Intl.NumberFormat('es-ES');
 
