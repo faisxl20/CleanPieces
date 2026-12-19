@@ -218,8 +218,8 @@ function testFullscreenAndPWA() {
   assert.equal(isStandalonePWA({ navigator: {}, matchMedia: () => ({ matches: false }) }), false);
 
   // visualViewport dimensions
-  const dim = getViewportDimensions({ innerWidth: 844, innerHeight: 390, visualViewport: { width: 844, height: 342 } });
-  assert.deepEqual(dim, { width: 844, height: 342 });
+  const dim = getViewportDimensions({ innerWidth: 844, innerHeight: 390, visualViewport: { width: 844, height: 342, offsetTop: 12, offsetLeft: 0 } });
+  assert.deepEqual(dim, { width: 844, height: 342, top: 12, left: 0 });
 
   console.log('✓ Fullscreen API Android, detección iPhone/Safari, manifest.webmanifest e iconos OK.\n');
 }

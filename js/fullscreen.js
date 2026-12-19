@@ -29,11 +29,13 @@ export function canUseFullscreenAPI(doc = typeof document !== 'undefined' ? docu
 }
 
 export function getViewportDimensions(win = typeof window !== 'undefined' ? window : null) {
-  if (!win) return { width: 1280, height: 720 };
+  if (!win) return { width: 1280, height: 720, top: 0, left: 0 };
   const vv = win.visualViewport;
   const width = Math.round((vv && vv.width) || win.innerWidth || 1280);
   const height = Math.round((vv && vv.height) || win.innerHeight || 720);
-  return { width, height };
+  const top = Math.round((vv && vv.offsetTop) || 0);
+  const left = Math.round((vv && vv.offsetLeft) || 0);
+  return { width, height, top, left };
 }
 
 export class MobileViewportManager {
@@ -128,10 +130,24 @@ export class MobileViewportManager {
 
   syncViewport() {
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
-    const { width, height } = getViewportDimensions(window);
-    document.documentElement.style.setProperty('--app-width', `${width}px`);
-    document.documentElement.style.setProperty('--app-height', `${height}px`);
+    if (window.scrollX !== 0 || window.scrollY !== 0) {
+      try { window.scrollTo(0, 0); } catch { /* ignore */ }
+    }
+    const { width, height, top, left } = getViewportDimensions(window);
+    const root = document.documentElement.style;
+    root.setProperty('--vv-w', `${width}px`);
+    root.setProperty('--vv-h', `${height}px`);
+    root.setProperty('--vv-top', `${top}px`);
+    root.setProperty('--vv-left', `${left}px`);
     this.onViewportChange(width, height);
+  }
+
+  _scheduleOrientationSettle() {
+    // Safari iOS actualiza visualViewport varios cientos de ms después de terminar el giro
+    this._scheduleSync();
+    for (const ms of [120, 320, 600, 1000]) {
+      setTimeout(() => this._scheduleSync(), ms);
+    }
   }
 
   _scheduleSync() {
@@ -147,7 +163,7 @@ export class MobileViewportManager {
 
     const onFsChange = () => {
       this._updateButtonLabels();
-      this._scheduleSync();
+      this._scheduleOrientationSettle();
       this.onFullscreenChange(this.isFullscreen());
     };
 
@@ -155,28 +171,20 @@ export class MobileViewportManager {
     document.addEventListener('webkitfullscreenchange', onFsChange);
     document.addEventListener('fullscreenerror', () => this._updateButtonLabels());
 
-    window.addEventListener('resize', () => this._scheduleSync());
-    window.addEventListener('orientationchange', () => {
-      setTimeout(() => this._scheduleSync(), 100);
-      setTimeout(() => this._scheduleSync(), 350);
-    });
+    window.addEventListener('resize', () => this._scheduleOrientationSettle());
+    window.addEventListener('orientationchange', () => this._scheduleOrientationSettle());
     if (window.screen && window.screen.orientation && typeof window.screen.orientation.addEventListener === 'function') {
-      window.screen.orientation.addEventListener('change', () => {
-        setTimeout(() => this._scheduleSync(), 100);
-        setTimeout(() => this._scheduleSync(), 350);
-      });
+      window.screen.orientation.addEventListener('change', () => this._scheduleOrientationSettle());
     }
     if (typeof window.matchMedia === 'function') {
       const mq = window.matchMedia('(orientation: landscape)');
       if (typeof mq.addEventListener === 'function') {
-        mq.addEventListener('change', () => {
-          setTimeout(() => this._scheduleSync(), 80);
-          setTimeout(() => this._scheduleSync(), 300);
-        });
+        mq.addEventListener('change', () => this._scheduleOrientationSettle());
       }
     }
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', () => this._scheduleSync());
+      window.visualViewport.addEventListener('scroll', () => this._scheduleSync());
     }
   }
 }

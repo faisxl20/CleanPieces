@@ -47,9 +47,9 @@ import { getCollectionSummary, FigureViewer3D } from './collections.js';
 import { AutomationSystem } from './automation.js';
 import { SpecialRewardNotifier } from './notifications.js';
 import { MobileControls } from './mobile-controls.js';
-import { MobileViewportManager } from './fullscreen.js';
+import { MobileViewportManager } from './fullscreen.js?v=20261219e';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
-import { World } from './world.js?v=20261219d';
+import { World } from './world.js?v=20261219e';
 
 const NUM_FMT = new Intl.NumberFormat('es-ES');
 
@@ -2000,7 +2000,13 @@ class LegoCleanGame {
     this.lastTime = now;
 
     // Ahorro energético/térmico: no renderizar cuando la pestaña está oculta o el móvil está en vertical
-    const portraitBlocked = this.isMobile && window.innerHeight > window.innerWidth;
+    const vv = window.visualViewport;
+    const vw = (vv && vv.width) || window.innerWidth;
+    const vh = (vv && vv.height) || window.innerHeight;
+    const portraitBlocked = this.isMobile && vh > vw;
+    if (this.viewportMgr && (vw !== this.world._lastViewportW || vh !== this.world._lastViewportH)) {
+      this.viewportMgr.syncViewport();
+    }
     if (document.hidden || portraitBlocked) {
       requestAnimationFrame((t) => this._loop(t));
       return;

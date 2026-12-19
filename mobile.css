@@ -3,10 +3,10 @@
 html,
 body.mobile-mode {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
-  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -18,11 +18,24 @@ body.mobile-mode {
 
 .mobile-mode #game-canvas {
   position: fixed;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
+  top: var(--vv-top, 0px);
+  left: var(--vv-left, 0px);
+  width: var(--vv-w, 100vw) !important;
+  height: var(--vv-h, 100dvh) !important;
   display: block;
   touch-action: none;
+}
+
+.mobile-mode .mobile-hud,
+.mobile-mode .mobile-controls,
+.mobile-mode .overlay,
+.mobile-mode .rotate-overlay {
+  top: var(--vv-top, 0px);
+  left: var(--vv-left, 0px);
+  width: var(--vv-w, 100vw);
+  height: var(--vv-h, 100dvh);
+  right: auto;
+  bottom: auto;
 }
 
 .sr-only {
@@ -267,9 +280,9 @@ body.mobile-mode {
 
 /* Indicador de capacidad trasladado a la esquina inferior derecha, sobre los botones de acción */
 .m-cap-dock {
-  position: fixed;
+  position: absolute;
   right: max(12px, env(safe-area-inset-right));
-  bottom: max(96px, calc(env(safe-area-inset-bottom) + 92px));
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 88px));
   z-index: 16;
   pointer-events: none;
 }
@@ -329,19 +342,19 @@ body.mobile-mode {
   pointer-events: none;
 }
 
-/* Zona izquierda: Joystick compacto y cómodo (no invade el centro) */
+/* Zona izquierda: Joystick compacto y cómodo (anclado al contenedor visualViewport) */
 .joy-zone {
-  position: fixed;
+  position: absolute;
   left: 0;
   bottom: 0;
-  width: 38vw;
-  height: 62vh;
+  width: 38%;
+  height: 62%;
   pointer-events: auto;
   touch-action: none;
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  padding: 0 0 max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  padding: 0 0 max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 
 .joy-base {
@@ -371,20 +384,20 @@ body.mobile-mode {
 
 /* Zona derecha de cámara: amplia y libre de interferencias */
 .look-zone {
-  position: fixed;
+  position: absolute;
   right: 0;
-  top: 76px;
+  top: 72px;
   bottom: 0;
-  width: 62vw;
+  width: 62%;
   pointer-events: auto;
   touch-action: none;
 }
 
-/* Botones de acción en arco horizontal cómodo (no apilados hacia arriba) */
+/* Botones de acción en arco horizontal cómodo (anclados al visualViewport visible) */
 .mobile-action-pad {
-  position: fixed;
+  position: absolute;
   right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  bottom: max(10px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: row;
   align-items: flex-end;
@@ -437,7 +450,7 @@ body.mobile-mode {
 
 /* Barra rápida de herramientas compacta pegada al borde inferior centro */
 .mobile-tool-bar {
-  position: fixed;
+  position: absolute;
   left: 50%;
   bottom: max(6px, env(safe-area-inset-bottom));
   transform: translateX(-50%);

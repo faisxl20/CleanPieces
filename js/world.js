@@ -417,10 +417,8 @@ export class World {
 
   onResize(width = null, height = null) {
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const cw = this.canvas ? this.canvas.clientWidth : 0;
-    const ch = this.canvas ? this.canvas.clientHeight : 0;
-    const w = Math.max(1, Math.round(cw || width || (vv && vv.width) || window.innerWidth));
-    const h = Math.max(1, Math.round(ch || height || (vv && vv.height) || window.innerHeight));
+    const w = Math.max(1, Math.round(width || (vv && vv.width) || window.innerWidth));
+    const h = Math.max(1, Math.round(height || (vv && vv.height) || window.innerHeight));
     this._lastViewportW = w;
     this._lastViewportH = h;
     this.camera.aspect = w / h;
@@ -2237,9 +2235,12 @@ export class World {
 
   update(dt, isMoving, isUsingTool, titleMode = false) {
     if (this.contextLost) return;
-    // Auto-corrección inmediata tras giro de pantalla en iOS Safari (aunque el navegador no dispare resize)
-    if (this.canvas && (this.canvas.clientWidth !== this._lastViewportW || this.canvas.clientHeight !== this._lastViewportH)) {
-      this.onResize();
+    // Auto-corrección inmediata tras giro o aparición/ocultación de barras de Safari iOS
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    const curW = Math.round((vv && vv.width) || window.innerWidth);
+    const curH = Math.round((vv && vv.height) || window.innerHeight);
+    if (curW !== this._lastViewportW || curH !== this._lastViewportH) {
+      this.onResize(curW, curH);
     }
     if (!titleMode) this._updateAutoQuality(dt);
     if (titleMode) {
