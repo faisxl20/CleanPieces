@@ -218,6 +218,12 @@ export class World {
       depthWrite: false,
     });
 
+    // Cachés reutilizables de materiales y texturas (deben inicializarse antes de _buildFirstPersonTools)
+    this._matCache = new Map();
+    this._grainTexCache = new Map();
+    this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
+    this._vOffset = new THREE.Vector3(0, -0.3, 0);
+
     // Rig de herramientas en primera persona
     this.toolMount = new THREE.Group();
     this.camera.add(this.toolMount);
@@ -227,12 +233,6 @@ export class World {
     this.bobTimer = 0;
     this.cameraRoll = 0;
     this._buildFirstPersonTools();
-
-    // Cachés reutilizables de materiales y texturas (cero fugas de memoria al cambiar de zona)
-    this._matCache = new Map();
-    this._grainTexCache = new Map();
-    this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
-    this._vOffset = new THREE.Vector3(0, -0.3, 0);
 
     // Geometrías y materiales compartidos (plástico ABS con brillo y reflejo de entorno)
     this.brickGeo = this.isMobile ? createMobileLegoBrickGeometry() : createOptimizedLegoBrickGeometry();
