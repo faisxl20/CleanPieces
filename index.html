@@ -3,126 +3,410 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#f5c400" />
+  <title>CleanPieces — Juego Incremental 3D en Primera Persona</title>
+  <meta name="description" content="Recoge. Mejora. Automatiza. Empieza recogiendo piezas de construcción a mano y termina dirigiendo robots y maquinaria industrial en 8 zonas 3D gratis desde tu navegador." />
+  <meta name="theme-color" content="#111827" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icons/icon-192.svg" />
-  <title>CleanPieces 2.0 — Seleccionar versión</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css" />
-  <style>
-    body {
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      background: radial-gradient(circle at 50% 25%, #f8f4ea 0%, #dcd4c3 100%);
-    }
-    .launcher-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      margin: 18px 0 14px;
-    }
-    .launcher-card {
-      background: var(--card);
-      border: 2.5px solid var(--ink);
-      border-radius: 9px;
-      padding: 14px;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .launcher-card h3 {
-      margin: 0;
-      font-family: 'Fredoka', sans-serif;
-      font-size: 20px;
-    }
-    .launcher-card p {
-      margin: 4px 0 0;
-      font-size: 12.5px;
-      color: var(--ink-muted);
-      line-height: 1.4;
-    }
-    .launcher-note {
-      font-size: 12px;
-      color: var(--ink-muted);
-      text-align: center;
-      margin-top: 8px;
-    }
-    @media (max-width: 600px) {
-      .launcher-grid { grid-template-columns: 1fr; }
-    }
-  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./site.css" />
 </head>
 <body>
-  <div class="manual-cover">
-    <div class="cover-header">
-      <span class="cover-code">SET Nº 404-CP2</span>
-      <span class="cover-age">8 ZONAS · PC &amp; MOBILE</span>
-    </div>
-    <div class="cover-brand">
-      <div class="logo-brick" aria-hidden="true">
-        <span class="stud"></span><span class="stud"></span><span class="stud"></span><span class="stud"></span>
-      </div>
-      <h1>Clean<span>Pieces</span></h1>
-      <p class="cover-tagline" id="detect-status">Detectando dispositivo para abrir la versión adecuada...</p>
+  <!-- MENÚ SUPERIOR FIJO -->
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#inicio" class="brand-logo" aria-label="CleanPieces Inicio">
+        <span class="brand-brick" aria-hidden="true"><i></i><i></i><i></i></span>
+        Clean<span>Pieces</span>
+      </a>
+
+      <nav aria-label="Navegación principal">
+        <ul class="nav-links">
+          <li><a href="#inicio" class="active">Inicio</a></li>
+          <li><a href="#zonas">Zonas</a></li>
+          <li><a href="#mecanicas">Mecánicas</a></li>
+          <li><a href="#como-jugar">Cómo jugar</a></li>
+          <li><a href="#jugar" class="nav-cta">Jugar ahora</a></li>
+        </ul>
+      </nav>
+
+      <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobile-drawer">
+        ☰
+      </button>
     </div>
 
-    <div class="launcher-grid">
-      <div class="launcher-card">
+    <div class="mobile-drawer" id="mobile-drawer">
+      <a href="#inicio">Inicio</a>
+      <a href="#zonas">Las 8 zonas</a>
+      <a href="#mecanicas">Mecánicas</a>
+      <a href="#como-jugar">Cómo jugar</a>
+      <a href="#jugar">Jugar ahora</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. SECCIÓN PRINCIPAL — INICIO -->
+    <section id="inicio" class="hero">
+      <div class="container hero-grid">
         <div>
-          <span class="step-tag">ORDENADOR</span>
-          <h3>CleanPieces PC</h3>
-          <p>Teclado (WASD) y ratón en primera persona, atajos rápidos y guardado local independiente para PC.</p>
+          <div class="hero-eyebrow">Juego incremental 3D · Navegador PC y Móvil</div>
+          <h1 class="hero-title">Clean<span class="accent">Pieces</span></h1>
+          <p class="hero-slogan">RECOGE. MEJORA. AUTOMATIZA.</p>
+          <p class="hero-desc">
+            Empieza recogiendo piezas con tus propias manos en una habitación y termina construyendo un auténtico sistema industrial. Desbloquea herramientas, arma figuras 3D, despliega robots recolectores y limpia las ocho zonas completas.
+          </p>
+
+          <div class="hero-actions">
+            <a href="./pc/" class="btn btn-pc">JUGAR EN PC</a>
+            <a href="./mobile/" class="btn btn-mobile">JUGAR EN MÓVIL</a>
+            <a href="#zonas" class="btn btn-ghost">Explorar zonas</a>
+          </div>
+
+          <div class="hero-meta">
+            <span><b>100% gratis</b> en tu navegador</span>
+            <span><b>Sin descargas</b> ni registros</span>
+            <span><b>Guardado automático</b> local</span>
+          </div>
         </div>
-        <button id="go-pc" class="btn primary">Abrir versión PC</button>
+
+        <div class="hero-visual">
+          <div class="hero-frame">
+            <img src="./docs/media/gameplay-04-robots.jpg" alt="Captura real de CleanPieces en Zona 07 Megafábrica con robots recolectores y maquinaria industrial" width="1280" height="720" />
+            <div class="hero-caption-bar">
+              <span>Captura real en primera persona · WebGL / Three.js</span>
+              <strong>ZONA 07 · MEGAFÁBRICA</strong>
+            </div>
+          </div>
+
+          <div class="hero-stats-row">
+            <div class="mini-stat">
+              <strong>8</strong>
+              <span>Zonas 3D</span>
+            </div>
+            <div class="mini-stat">
+              <strong>7</strong>
+              <span>Herramientas</span>
+            </div>
+            <div class="mini-stat">
+              <strong>24</strong>
+              <span>Figuras 3D</span>
+            </div>
+            <div class="mini-stat">
+              <strong>3 + 5</strong>
+              <span>Robots y Máquinas</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="launcher-card">
-        <div>
-          <span class="step-tag gold">ANDROID / IPHONE</span>
-          <h3>CleanPieces Mobile</h3>
-          <p>Joystick multitouch, cámara táctil, botones cómodos, gráficos adaptativos y guardado local independiente.</p>
+    </section>
+
+    <!-- 2. SECCIÓN DE LAS OCHO ZONAS -->
+    <section id="zonas" class="band alt">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-tag">Campaña completa</span>
+          <h2>Ocho zonas con identidad propia</h2>
+          <p>Cada escenario introduce una arquitectura distinta, nuevas figuras 3D y mecánicas que transforman tu forma de limpiar. Pulsa cualquier tarjeta para ampliar la captura real.</p>
         </div>
-        <button id="go-mobile" class="btn green">Abrir versión Móvil</button>
+
+        <div class="zones-grid">
+          <button type="button" class="zone-card reveal" data-zone="0">
+            <div class="zone-thumb">
+              <img src="./docs/media/gameplay-01-habitacion.jpg" alt="Zona 01 Habitación en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 01</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Habitación</h3>
+              <p>El punto de partida: cama, escritorio, pósteres y miles de ladrillos repartidos por el suelo de madera.</p>
+              <div class="zone-mech">Mecánica: Recogida manual y primeras figuras 3D</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="1">
+            <div class="zone-thumb">
+              <img src="./docs/media/zona-02-salon.jpg" alt="Zona 02 Salón en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 02</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Salón</h3>
+              <p>Chimenea cálida, sofá, mesa de centro y ventanal con cortinas en un espacio más amplio y denso.</p>
+              <div class="zone-mech">Mecánica: Barrido en área y Piezas Plateadas (×8)</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="2">
+            <div class="zone-thumb">
+              <img src="./docs/media/gameplay-02-herramienta.jpg" alt="Zona 03 Juguetería en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 03</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Juguetería</h3>
+              <p>Góndolas repletas de cajas, escaparates luminosos y una vitrina central rodeada de dunas de piezas.</p>
+              <div class="zone-mech">Mecánica: Robots Compactos y Piezas Doradas (×20)</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="3">
+            <div class="zone-thumb">
+              <img src="./docs/media/zona-04-fabrica.jpg" alt="Zona 04 Fábrica de LEGO en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 04</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Fábrica de LEGO</h3>
+              <p>Cerchas metálicas, cintas de producción, prensa de inyección y puente grúa en tu primera gran nave.</p>
+              <div class="zone-mech">Mecánica: Tolvas, Cintas y Robot Clasificador</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="4">
+            <div class="zone-thumb">
+              <img src="./docs/media/gameplay-03-industrial.jpg" alt="Zona 05 Almacén Logístico en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 05</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Almacén Logístico</h3>
+              <p>Altas estanterías de paletización, muelles de carga, carretilla elevadora y pasillos ordenados por color.</p>
+              <div class="zone-mech">Mecánica: Bono de color (+30%) y Cañón Magnético</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="5">
+            <div class="zone-thumb">
+              <img src="./docs/media/zona-06-reciclaje.jpg" alt="Zona 06 Centro de Reciclaje en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 06</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Centro de Reciclaje</h3>
+              <p>Tolvas cromáticas, arco clasificador óptico animado y tubos neumáticos elevados de alta pureza.</p>
+              <div class="zone-mech">Mecánica: +45% piezas especiales, Robot Industrial y Red de Succión</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="6">
+            <div class="zone-thumb">
+              <img src="./docs/media/gameplay-04-robots.jpg" alt="Zona 07 Megafábrica en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 07</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Megafábrica</h3>
+              <p>Silos gigantes de polímero ABS, reactores con brazos robóticos articulados y puente de control elevado.</p>
+              <div class="zone-mech">Mecánica: Sinergia industrial (+25%) y Prestigio voluntario</div>
+            </div>
+          </button>
+
+          <button type="button" class="zone-card reveal" data-zone="7">
+            <div class="zone-thumb">
+              <img src="./docs/media/gameplay-05-ciudad.jpg" alt="Zona 08 Ciudad LEGO en CleanPieces" loading="lazy" width="1280" height="720" />
+              <span class="zone-num">ZONA 08</span>
+              <span class="zone-expand-hint">Ampliar</span>
+            </div>
+            <div class="zone-body">
+              <h3>Ciudad LEGO</h3>
+              <p>Gran diorama urbano a cielo abierto con edificios modulares, parque con fuente, nubes y monorraíl.</p>
+              <div class="zone-mech">Mecánica: Gran proyecto final (+0,5× pago de figuras)</div>
+            </div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SECCIÓN DE MECÁNICAS -->
+    <section id="mecanicas" class="band">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-tag">Sistemas del juego</span>
+          <h2>Mucho más que recoger del suelo</h2>
+          <p>Cada etapa añade nuevas capas jugables conectadas directamente a la limpieza real de cada zona.</p>
+        </div>
+
+        <div class="mechanics-grid">
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">🧱</div>
+            <h3>Recogida de piezas</h3>
+            <p>Limpia dunas densas de ladrillos sin solapes, llévalos a la Caja para cobrar al instante o invierte piezas en figuras 3D. Encuentra piezas Plateadas, Doradas y Arcoíris.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">🧹</div>
+            <h3>7 Herramientas</h3>
+            <p>Evoluciona desde la Mano y el Cubo hasta la Escoba, Aspiradora de mano, Aspiradora industrial / Carro, Cañón Magnético y Colector Conectado con auto-depósito.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">⚡</div>
+            <h3>Mejoras progresivas</h3>
+            <p>Cada herramienta tiene tres líneas propias (incluyendo una mejora especial en el mostrador físico), junto a mejoras de velocidad, alcance, montaje y Red Logística Global.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">🤖</div>
+            <h3>Robots recolectores</h3>
+            <p>Despliega hasta 4 unidades de cada modelo: Robot Compacto, Robot Clasificador y Robot Industrial, con mejoras de velocidad, capacidad, alcance y eficiencia.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">🏭</div>
+            <h3>Maquinaria industrial</h3>
+            <p>Instala Tolvas, Cintas Transportadoras, Estación de Clasificación, Red de Succión Conectada y Prensa de Ensamblaje con modelos 3D animados y sinergias reales.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">🏆</div>
+            <h3>24 Figuras y Colecciones</h3>
+            <p>Arma figuras bloque a bloque en la Mesa de Montaje (pago base ×2,5), completa las 5 colecciones temáticas para bonos permanentes e inspecciónalas en un Visor 3D.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">📋</div>
+            <h3>Misiones y Desafíos</h3>
+            <p>Supera misiones principales que guían tu avance, objetivos secundarios y desafíos contrarreloj con recompensas garantizadas de dinero y piezas especiales.</p>
+          </article>
+
+          <article class="mech-card reveal">
+            <div class="mech-icon" aria-hidden="true">🚀</div>
+            <h3>Progresión y Prestigio</h3>
+            <p>Avanza físicamente cruzando las puertas entre salas al alcanzar el 100% de limpieza, y desbloquea la Reconstrucción Industrial voluntaria en Megafábrica.</p>
+          </article>
+        </div>
+
+        <div class="mech-showcase">
+          <figure class="showcase-box reveal">
+            <img src="./docs/media/gameplay-03-industrial.jpg" alt="Cañón Magnético en el Almacén Logístico" loading="lazy" width="1280" height="720" />
+            <figcaption>
+              <strong>Herramientas con mecánica propia</strong>
+              El Cañón Magnético y el Colector Conectado amplían el alcance, clasifican colores y depositan parte de la carga al instante.
+            </figcaption>
+          </figure>
+          <figure class="showcase-box reveal">
+            <img src="./docs/media/gameplay-05-ciudad.jpg" alt="Ciudad LEGO a cielo abierto con automatización" loading="lazy" width="1280" height="720" />
+            <figcaption>
+              <strong>De tu habitación a la Ciudad LEGO</strong>
+              Las 8 zonas escalan desde unos miles hasta decenas de millones de piezas lógicas manteniendo fluidez mediante renderizado instanciado.
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SECCIÓN CÓMO JUGAR -->
+    <section id="como-jugar" class="band alt">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-tag">Guía rápida</span>
+          <h2>Cómo jugar en PC y Móvil</h2>
+          <p>El mismo videojuego y la misma campaña completa, adaptados a los controles naturales de cada dispositivo.</p>
+        </div>
+
+        <div class="howto-grid">
+          <div class="howto-card reveal">
+            <div class="howto-card-head">
+              <h3>Ordenador (PC)</h3>
+              <span class="plat-badge">TECLADO Y RATÓN</span>
+            </div>
+            <table class="controls-table">
+              <tbody>
+                <tr><td>WASD / Flechas</td><td>Moverse en primera persona</td></tr>
+                <tr><td>Ratón</td><td>Mirar alrededor</td></tr>
+                <tr><td>Click izquierdo</td><td>Recoger, barrer o aspirar piezas</td></tr>
+                <tr><td>E</td><td>Vender en caja, abrir tienda física, abrir puertas o mantener en mesa de montaje</td></tr>
+                <tr><td>1 – 7</td><td>Cambiar entre herramientas compradas</td></tr>
+                <tr><td>B</td><td>Abrir tienda rápida de bolsillo</td></tr>
+                <tr><td>M / C</td><td>Abrir Misiones y Colecciones (Visor 3D)</td></tr>
+                <tr><td>Esc</td><td>Pausa, calidad gráfica y guardado</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="howto-card reveal">
+            <div class="howto-card-head">
+              <h3>Móvil (Android e iPhone)</h3>
+              <span class="plat-badge blue">TÁCTIL MULTITOUCH</span>
+            </div>
+            <table class="controls-table">
+              <tbody>
+                <tr><td>Joystick izquierdo</td><td>Movimiento proporcional 360° (configurable en tamaño)</td></tr>
+                <tr><td>Mitad derecha</td><td>Deslizar el dedo para girar la cámara suavemente</td></tr>
+                <tr><td>Botón RECOGER</td><td>Mantener pulsado para aspirar o recoger continuamente</td></tr>
+                <tr><td>Botón contextual</td><td>Aparece junto a cajas, mesas, tiendas o puertas (tocar o mantener para montar)</td></tr>
+                <tr><td>Barra inferior</td><td>Cambio rápido con un toque entre herramientas</td></tr>
+                <tr><td>Barra superior</td><td>Tienda, Misiones, Colecciones, Ajustes y pantalla completa (⛶ en Android / 📲 app en iPhone)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="save-callout reveal">
+          <div class="save-callout-ico" aria-hidden="true">💾</div>
+          <div>
+            <h4>Guardado local independiente por dispositivo</h4>
+            <p>Tu partida se guarda automáticamente en el navegador de cada dispositivo (sin cuentas ni sincronización automática entre PC y móvil). Si alguna vez quieres hacer copia de seguridad o mover tu progreso manualmente, puedes exportar e importar tu archivo JSON desde el menú de Pausa.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. SECCIÓN FINAL — JUGAR AHORA -->
+    <section id="jugar" class="final-cta">
+      <div class="container">
+        <div class="final-cta-card reveal">
+          <div class="brand-logo" style="justify-content: center;">
+            <span class="brand-brick" aria-hidden="true"><i></i><i></i><i></i></span>
+            Clean<span>Pieces</span>
+          </div>
+          <h2>¿Listo para dejarlo todo impecable?</h2>
+          <p>Elige tu plataforma y empieza tu campaña desde la primera habitación hasta la Ciudad LEGO.</p>
+          <div class="final-cta-actions">
+            <a href="./pc/" class="btn btn-pc">JUGAR EN PC</a>
+            <a href="./mobile/" class="btn btn-mobile">JUGAR EN MÓVIL</a>
+          </div>
+          <div class="final-note">Juega gratis desde tu navegador · Compatible con Chrome, Edge y Safari.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>CleanPieces · Creado por <a href="https://github.com/faisxl20" target="_blank" rel="noopener noreferrer"><strong>faisxl20</strong></a></span>
+      <div class="footer-links">
+        <a href="./pc/">Versión PC</a>
+        <a href="./mobile/">Versión Móvil</a>
+        <a href="https://github.com/faisxl20/CleanPieces" target="_blank" rel="noopener noreferrer">Repositorio GitHub</a>
       </div>
     </div>
+  </footer>
 
-    <div class="launcher-note">
-      Puedes cambiar entre versiones en cualquier momento. Cada versión conserva su propio progreso local sin sincronización.
+  <!-- MODAL LIGHTBOX PARA AMPLIAR CADA ZONA -->
+  <div class="zone-modal" id="zone-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="zone-modal-title">
+    <div class="zone-modal-dialog">
+      <div class="zone-modal-head">
+        <h3 id="zone-modal-title">ZONA 01 · Habitación</h3>
+        <button type="button" class="zone-modal-close" id="zone-modal-close" aria-label="Cerrar vista ampliada">✕</button>
+      </div>
+      <img class="zone-modal-img" id="zone-modal-img" src="./docs/media/gameplay-01-habitacion.jpg" alt="Captura ampliada de la zona seleccionada" />
+      <div class="zone-modal-body">
+        <p id="zone-modal-desc"></p>
+        <div class="zone-modal-meta">
+          <span class="meta-pill"><strong>Mecánica:</strong> <span id="zone-modal-mech"></span></span>
+          <span class="meta-pill"><strong>Figuras 3D:</strong> <span id="zone-modal-figs"></span></span>
+        </div>
+        <div class="zone-modal-nav">
+          <button type="button" class="btn btn-ghost" id="zone-modal-prev">← Zona anterior</button>
+          <button type="button" class="btn btn-pc" id="zone-modal-next">Siguiente zona →</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <script type="module">
-    import { detectRecommendedPlatform, getSavedPlatformPref, setSavedPlatformPref } from './js/platform.js';
-
-    const params = new URLSearchParams(window.location.search);
-    const forceChoose = params.get('choose') === '1';
-    const savedPref = getSavedPlatformPref();
-    const detected = detectRecommendedPlatform(window);
-    const target = savedPref || detected;
-
-    document.getElementById('go-pc').addEventListener('click', () => {
-      setSavedPlatformPref('pc');
-      window.location.href = './pc/';
-    });
-    document.getElementById('go-mobile').addEventListener('click', () => {
-      setSavedPlatformPref('mobile');
-      window.location.href = './mobile/';
-    });
-
-    if (!forceChoose) {
-      document.getElementById('detect-status').textContent =
-        target === 'mobile'
-          ? 'Dispositivo táctil detectado. Abriendo CleanPieces Mobile...'
-          : 'Ordenador detectado. Abriendo CleanPieces PC...';
-      window.location.replace(target === 'mobile' ? './mobile/' : './pc/');
-    } else {
-      document.getElementById('detect-status').textContent =
-        `Recomendado para este dispositivo: ${detected === 'mobile' ? 'CleanPieces Mobile' : 'CleanPieces PC'}.`;
-    }
-  </script>
+  <script src="./landing.js" defer></script>
 </body>
 </html>
