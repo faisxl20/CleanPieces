@@ -517,28 +517,61 @@ body.mobile-mode.pwa-standalone .rotate-overlay {
   pointer-events: none;
 }
 
-/* Modales cómodos y con scroll táctil fluido en pantallas móviles */
-.mobile-mode .manual-sheet {
-  max-height: 92vh;
-  width: min(700px, 94vw);
-}
-
-.mobile-mode .shop-body,
-.mobile-mode .collections-list,
-.scrollable-controls {
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+/* Modales cómodos y con scroll táctil fluido en TODOS los menús (iOS Safari + Android) */
+.mobile-mode .overlay {
+  padding: 10px;
   touch-action: pan-y;
 }
 
+.mobile-mode .manual-sheet {
+  max-height: calc(100% - 12px);
+  width: min(700px, 94vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.mobile-mode .sheet-header,
+.mobile-mode .shop-tabs,
+.mobile-mode .pause-actions,
+.mobile-mode .victory-actions {
+  flex-shrink: 0;
+}
+
+.mobile-mode .shop-body,
+.mobile-mode .collections-layout,
+.mobile-mode .collections-list,
+.mobile-mode .figure-grid,
+.mobile-mode .blessing-grid,
+.mobile-mode .prestige-body,
+.mobile-mode .pause-controls,
+.mobile-mode .admin-body,
+.mobile-mode .stats-grid,
+.mobile-mode .scrollable-controls {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y !important;
+  overscroll-behavior-y: contain;
+}
+
+.mobile-mode .collections-list {
+  max-height: none;
+}
+
 .mobile-settings-sheet .scrollable-controls {
-  max-height: 54vh;
+  max-height: none;
 }
 
 .mobile-cover {
   padding: 14px 18px;
-  max-height: 92vh;
-  overflow-y: auto;
+  max-height: calc(100% - 12px);
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y !important;
+  overscroll-behavior-y: contain;
 }
 
 .mobile-cover .cover-brand {
