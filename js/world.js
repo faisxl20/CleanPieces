@@ -188,7 +188,7 @@ export class World {
     this.isMobile = Boolean(isMobile);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.isMobile, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.75));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.shadowMap.enabled = !this.isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -335,7 +335,10 @@ export class World {
     this._v2 = new THREE.Vector3();
     this._v3 = new THREE.Vector3();
 
-    window.addEventListener('resize', () => this.onResize());
+    const triggerResize = () => this.onResize();
+    window.addEventListener('resize', triggerResize);
+    document.addEventListener('fullscreenchange', triggerResize);
+    document.addEventListener('webkitfullscreenchange', triggerResize);
   }
 
   _pickInitialAutoQuality() {
@@ -420,8 +423,15 @@ export class World {
     const ch = this.canvas ? this.canvas.clientHeight : 0;
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     const isStandalone = typeof document !== 'undefined' && document.body && document.body.classList.contains('pwa-standalone');
-    const w = Math.max(1, Math.round(isStandalone ? (cw || window.innerWidth) : (width || cw || (vv && vv.width) || window.innerWidth)));
-    const h = Math.max(1, Math.round(isStandalone ? (ch || window.innerHeight) : (height || ch || (vv && vv.height) || window.innerHeight)));
+    let w;
+    let h;
+    if (!this.isMobile) {
+      w = Math.max(1, Math.round(width || window.innerWidth || cw));
+      h = Math.max(1, Math.round(height || window.innerHeight || ch));
+    } else {
+      w = Math.max(1, Math.round(isStandalone ? (cw || window.innerWidth) : (width || cw || (vv && vv.width) || window.innerWidth)));
+      h = Math.max(1, Math.round(isStandalone ? (ch || window.innerHeight) : (height || ch || (vv && vv.height) || window.innerHeight)));
+    }
     this._lastViewportW = w;
     this._lastViewportH = h;
     this.camera.aspect = w / h;
@@ -2241,8 +2251,16 @@ export class World {
     // Auto-corrección inmediata tras giro o cambio de barras (tanto en Safari navegador como en PWA standalone)
     const isStandalone = typeof document !== 'undefined' && document.body && document.body.classList.contains('pwa-standalone');
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    const curW = Math.round(isStandalone ? ((this.canvas && this.canvas.clientWidth) || window.innerWidth) : ((vv && vv.width) || window.innerWidth));
-    const curH = Math.round(isStandalone ? ((this.canvas && this.canvas.clientHeight) || window.innerHeight) : ((vv && vv.height) || window.innerHeight));
+    const curW = Math.round(
+      !this.isMobile
+        ? window.innerWidth
+        : (isStandalone ? ((this.canvas && this.canvas.clientWidth) || window.innerWidth) : ((vv && vv.width) || window.innerWidth))
+    );
+    const curH = Math.round(
+      !this.isMobile
+        ? window.innerHeight
+        : (isStandalone ? ((this.canvas && this.canvas.clientHeight) || window.innerHeight) : ((vv && vv.height) || window.innerHeight))
+    );
     if (curW !== this._lastViewportW || curH !== this._lastViewportH) {
       this.onResize(curW, curH);
     }
