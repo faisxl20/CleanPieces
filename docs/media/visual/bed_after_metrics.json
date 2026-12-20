@@ -1,0 +1,31 @@
+{
+  "hero": {
+    "drawCalls": 89,
+    "triangles": 277392,
+    "geometries": 258,
+    "textures": 31,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "detail": {
+    "drawCalls": 84,
+    "triangles": 127104,
+    "geometries": 258,
+    "textures": 31,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "bedInfo": {
+    "url": "assets/models/cama_z1.glb",
+    "loadMs": 0,
+    "meshes": 10,
+    "materials": 10,
+    "triangles": 26080
+  },
+  "fps": 144,
+  "logs": []
+}

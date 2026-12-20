@@ -1,0 +1,25 @@
+{
+  "hero": {
+    "drawCalls": 102,
+    "triangles": 238332,
+    "geometries": 269,
+    "textures": 32,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "detail": {
+    "drawCalls": 97,
+    "triangles": 74796,
+    "geometries": 269,
+    "textures": 32,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "bedInfo": null,
+  "fps": 144,
+  "logs": []
+}

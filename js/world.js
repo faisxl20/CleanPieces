@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LEGO_PALETTE, SPECIAL_BRICKS, generateFigureBlueprint } from './data.js';
 import { buildNewZoneArchitecture } from './zones.js';
-import { MaterialLibrary, TOY_PALETTE, roundedBoxGeometry, createBucketGeometries } from './materials.js?v=20261220d';
+import { MaterialLibrary, TOY_PALETTE, roundedBoxGeometry, createBucketGeometries } from './materials.js?v=20261220e';
 
 function mergeGeometries(geos) {
   let totalVerts = 0;
@@ -224,6 +225,10 @@ export class World {
     this._grainTexCache = new Map();
     // Biblioteca PBR compartida (materials.js): sus materiales/texturas viven en las mismas cachés
     this.mats = new MaterialLibrary({ isMobile: this.isMobile, matCache: this._matCache, texCache: this._grainTexCache });
+    this.gltfLoader = new GLTFLoader();
+    this._glbCache = new Map();
+    this._roomLoadToken = 0;
+    this._bedGlbStats = null;
     this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
     this._vOffset = new THREE.Vector3(0, -0.3, 0);
 
@@ -670,6 +675,7 @@ export class World {
     const cachedTexs = new Set(this._grainTexCache.values());
     this.roomGroup.traverse((obj) => {
       if (obj.isMesh || obj.isInstancedMesh) {
+        if (obj.userData && obj.userData.sharedAsset) return;
         if (obj.geometry && obj.geometry !== this.brickGeo && obj.geometry !== this.voxelGeo) {
           obj.geometry.dispose();
         }
@@ -689,6 +695,7 @@ export class World {
 
   // Cargar sala optimizada (1 luz direccional + Hemisphere + PMREM + niebla suave + chunks espaciales)
   loadRoom(roomData, hasGoldenMinifig, nextRoomData = null, enteredFromDoor = false, initialCleanedLogical = 0, roomIndex = 0) {
+    this._roomLoadToken++;
     this._disposeRoomResources();
     this.clearFigure();
     this._clearRadar();
@@ -1633,6 +1640,69 @@ export class World {
     this.roomGroup.add(g);
   }
 
+  _mountZone1BedGLB(anchor, fallbackGroup) {
+    const token = this._roomLoadToken;
+    const url = new URL('../assets/models/cama_z1.glb?v=20261220e', import.meta.url).href;
+    const t0 = performance.now();
+
+    const applyScene = (template, loadMs) => {
+      if (token !== this._roomLoadToken || !anchor.parent) return;
+      const model = template.clone(true);
+      let triangles = 0;
+      let meshes = 0;
+      const matSet = new Set();
+      model.traverse((obj) => {
+        if (obj.isMesh) {
+          meshes++;
+          obj.userData.sharedAsset = true;
+          obj.castShadow = !this.isMobile;
+          obj.receiveShadow = true;
+          if (obj.geometry) {
+            const idx = obj.geometry.index;
+            triangles += idx ? idx.count / 3 : obj.geometry.attributes.position.count / 3;
+          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (!m) continue;
+            matSet.add(m.name || m.uuid);
+            m.envMapIntensity = this.isMobile ? 0.5 : 0.78;
+          }
+        }
+      });
+      if (fallbackGroup && fallbackGroup.parent) {
+        fallbackGroup.parent.remove(fallbackGroup);
+      }
+      anchor.add(model);
+      this._bedGlbStats = {
+        url: 'assets/models/cama_z1.glb',
+        loadMs: Math.round(loadMs),
+        meshes,
+        materials: matSet.size,
+        triangles: Math.round(triangles),
+      };
+    };
+
+    const cached = this._glbCache.get(url);
+    if (cached) {
+      applyScene(cached, 0);
+      return;
+    }
+
+    this.gltfLoader.load(
+      url,
+      (gltf) => {
+        this._glbCache.set(url, gltf.scene);
+        applyScene(gltf.scene, performance.now() - t0);
+      },
+      undefined,
+      (err) => {
+        if (typeof console !== 'undefined') {
+          console.warn('[CleanPieces] No se pudo cargar cama_z1.glb, usando respaldo procedural:', err);
+        }
+      }
+    );
+  }
+
   _buildZone1Furniture(roomData) {
     const hw = roomData.width / 2;
     const hd = roomData.depth / 2;
@@ -1720,36 +1790,22 @@ export class World {
     if (flags.instanceColor) flags.instanceColor.needsUpdate = true;
     this.roomGroup.add(flags);
 
-    // 5. CAMA REDISEÑADA
+    // 5. CAMA ZONA 01 — Modelo 3D profesional creado en Blender (.glb) con fallback no bloqueante
     const bx = -hw + 1.45;
     const bz = -hd + 2.1;
     this._addContactShadow(bx, bz, 2.45, 3.35);
-    for (const lx of [-0.96, 0.96]) {
-      for (const lz of [-1.4, 1.4]) {
-        this._addPart(new THREE.CylinderGeometry(0.065, 0.045, 0.22, 10), woodDark, bx + lx, 0.11, bz + lz);
-      }
-    }
-    this._addPart(RB(2.16, 0.32, 3.06, 0.04), woodBed, bx, 0.34, bz);
-    for (const dzOff of [-0.62, 0.62]) {
-      this._addPart(RB(0.05, 0.22, 1.05, 0.015), woodLight, bx + 1.08, 0.28, bz + dzOff, 0, 0, 0, this.roomGroup, false);
-      this._addPart(RB(0.04, 0.045, 0.22, 0.01), brass, bx + 1.11, 0.28, bz + dzOff, 0, 0, 0, this.roomGroup, false);
-    }
-    this._addPart(RB(2.24, 1.12, 0.13, 0.04), woodBed, bx, 0.84, bz - 1.52);
-    this._addPart(RB(1.94, 0.72, 0.05, 0.02), woodLight, bx, 0.94, bz - 1.44);
-    for (const sx of [-1.06, 1.06]) {
-      this._addPart(RB(0.16, 1.44, 0.16, 0.04), woodDark, bx + sx, 0.72, bz - 1.52);
-      this._addPart(new THREE.SphereGeometry(0.075, 10, 8), brass, bx + sx, 1.49, bz - 1.52);
-    }
-    this._addPart(RB(2.22, 0.62, 0.12, 0.035), woodBed, bx, 0.42, bz + 1.52);
+    const bedAnchor = new THREE.Group();
+    bedAnchor.position.set(bx, 0, bz);
+    this.roomGroup.add(bedAnchor);
 
-    this._addPart(RB(2.04, 0.3, 2.86, 0.1), M.fabric(P.warmWhite, 0.88), bx, 0.62, bz);
-    this._addPart(RB(2.14, 0.26, 2.08, 0.09), M.quilt(P.blue), bx, 0.76, bz + 0.38);
-    this._addPart(RB(2.18, 0.13, 0.58, 0.055), M.fabric(P.terracotta, 0.86), bx, 0.84, bz + 0.98);
-    this._addPart(RB(2.14, 0.09, 0.36, 0.04), M.fabric(P.warmWhite, 0.88), bx, 0.85, bz - 0.64);
-    for (const px of [-0.48, 0.48]) {
-      this._addPart(RB(0.84, 0.22, 0.48, 0.095), M.fabric(0xffffff, 0.9), bx + px, 0.88, bz - 1.12, 0.22, 0, 0);
-    }
-    this._addPart(RB(0.46, 0.2, 0.34, 0.08), M.fabric(P.yellow, 0.85), bx, 0.94, bz - 0.84, 0.35, 0.12, 0);
+    // Copia funcional de respaldo (se sustituye en cuanto carga cama_z1.glb sin bloquear la partida)
+    const fallbackBed = new THREE.Group();
+    this._addPart(RB(2.16, 0.32, 3.06, 0.04), woodBed, 0, 0.34, 0, 0, 0, 0, fallbackBed);
+    this._addPart(RB(2.24, 1.12, 0.13, 0.04), woodBed, 0, 0.84, -1.52, 0, 0, 0, fallbackBed);
+    this._addPart(RB(2.04, 0.3, 2.86, 0.1), M.fabric(P.warmWhite, 0.88), 0, 0.62, 0, 0, 0, 0, fallbackBed);
+    this._addPart(RB(2.14, 0.26, 2.08, 0.09), M.quilt(P.blue), 0, 0.76, 0.38, 0, 0, 0, fallbackBed);
+    bedAnchor.add(fallbackBed);
+    this._mountZone1BedGLB(bedAnchor, fallbackBed);
     this._addCollider(bx, bz, 2.25, 3.16);
 
     // 6. MESILLA DE NOCHE + LÁMPARA SETA DE DISEÑO
