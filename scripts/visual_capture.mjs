@@ -74,6 +74,7 @@ const views = [
   ['cama', 2.2, 0.5, 1.15, -0.2, 'mano'],
   ['escritorio', -2.0, -0.5, -1.15, -0.2, 'mano'],
   ['tienda', 1.0, 0.6, 1.57, -0.15, 'mano'],
+  ['estaciones', 0, -1.2, Math.PI, -0.18, 'mano'],
 ];
 const metrics = {};
 for (const [name, x, z, yaw, pitch, tool] of views) {

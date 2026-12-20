@@ -1,46 +1,44 @@
-# Biblia Visual — CleanPieces · Toy Factory Premium (Zona 01)
+# Biblia Visual 2.0 — CleanPieces · Toy Factory Premium (Estándar Zona 01)
 
-Estándar para aplicar a las zonas 02–08. Implementación en `js/materials.js` (+ `js/world.js`).
+Referencia aprobable para extender el rediseño visual a las zonas 02–08. Implementación base en `js/materials.js` y `js/world.js`.
 
-## Paleta
+## 1. Paleta cromática
 | Uso | Color |
 |---|---|
-| Rojo juguete | `#D92323` (profundo `#A61717`) |
-| Azul | `#1B5FD1` · azul cielo (friso) `#9CC3DC` |
-| Amarillo | `#F5C400` |
-| Verde | `#2E8B57` |
-| Crema / blanco cálido | `#F6F0E2` / `#FAF7F0` |
-| Madera | clara `#D3AA7C` · media `#B98150` · oscura `#7A4A2A` |
-| Grafito / acero / latón | `#252A33` / `#94A3B8` / `#D4A84A` |
+| Rojo juguete / profundo | `#D93829` / `#9E1F17` |
+| Terracota cálida | `#D97A38` |
+| Azul juguete / pizarra (zócalo) / profundo | `#2665C9` / `#5B829D` / `#3F627A` |
+| Amarillo / mostaza | `#F4BE1A` / `#E3A82B` |
+| Verde taller | `#2A8A56` |
+| Crema / avena / blanco cálido | `#F6EEDF` / `#F2E6D0` / `#FAF6EE` |
+| Madera miel / clara / media / oscura | `#C2864D` / `#D8AE7E` / `#B27643` / `#6E4324` |
+| Grafito / acero / latón | `#282E38` / `#A6B2C2` / `#D8AC4E` |
 
-Vivos pero controlados: un color de acento por elemento grande, el resto neutros cálidos.
+Principio: colores vivos pero controlados sobre una base cálida de madera y crema; las piezas LEGO siguen siendo el elemento más vibrante del suelo.
 
-## Materiales base (`MaterialLibrary`)
-`brickPlastic`, `plastic`, `toolPlastic` (laca: clearcoat en PC), `paintedMetal`, `industrialMetal`, `rubber`, `wood`, `fabric`, `glass`, `emissive`, `floorPlanks`, `wallPaint`, `ceiling`, `windowLightPatch`.
-Todos cacheados y registrados en las cachés del mundo (no se liberan al cambiar de sala). Nunca crear un material por objeto.
+## 2. Materiales base (`MaterialLibrary` en `js/materials.js`)
+- **Plásticos:** `brickPlastic` (clearcoat en PC), `toolPlastic` (lacado en PC), `plastic`.
+- **Metales y goma:** `paintedMetal`, `industrialMetal`, `rubber`.
+- **Orgánicos y telas:** `wood`, `fabric`, `quilt` (colcha acolchada), `playRug`, `awning` (toldo a rayas).
+- **Arquitectura y pantallas:** `floorPlanks` (tablones miel 512 px PC / 128 móvil), `wallpaper` (papel pintado a rayas), `wallPaint`, `ceiling`, `windowSky` (diorama exterior), `poster` (3 variantes), `monitorScreen`, `cuttingMat`, `clockFace`, `windowLightPatch`, `sunbeam`.
+- Todos cacheados en `_matCache` y `_grainTexCache` para reutilizarse entre zonas sin fugas de memoria.
 
-## Iluminación
-- 1 `HemisphereLight` cálida (suelo `#B89A78` para que techos/bajos no queden grises) + 1 `DirectionalLight` cálida (`#FFEFD0`).
-- El sol entra por la ventana: la dirección de luz y sombras debe ser coherente con ella.
-- Sombras: 2048 px en PC (mapa y `normalBias` 0.02), 1024 en el resto; desactivadas en móvil.
-- Cero luces puntuales. Resplandores = materiales emisivos; luz de ventana = plano aditivo.
-- Techo con ligera emisión cálida (nunca gris oscuro).
+## 3. Iluminación con intención
+- **Luz base equilibrada:** `HemisphereLight` cielo suave (`#EBF5FF`) + rebote madera cálida (`#8C5A32`) a intensidad `0.56` (evita el aspecto lavado y plano).
+- **Luz principal direccional:** `DirectionalLight` cálida (`#FFDFA8`, intensidad `1.85`) entrando desde la ventana con sombras suaves de `2048 px` en PC (`normalBias: 0.025`, `bias: -0.0003`).
+- **Profundidad económica:** cero `PointLight` dinámicas; resplandores con materiales emisivos + mancha solar y haz volumétrico suave en la ventana.
 
-## Geometría y proporciones
-- Cajas con bisel (`roundedBoxGeometry`, radio 0.02–0.09 m según tamaño). Sin aristas vivas en mobiliario.
-- Patas/pies visibles, tiradores de latón, paneles insertados: siempre un detalle reconocible por mueble.
-- Repetidos → `InstancedMesh` (libros, lamas, bombillas, listones, pilares).
-- Objetos de mano: perfil `LatheGeometry` con pared gruesa, borde redondeado, 28 segmentos (18 en móvil).
+## 4. Lenguaje formal y siluetas
+- **Sin primitivas vivas:** muebles y estaciones con `roundedBoxGeometry` (biseles de 0.015–0.1 m).
+- **Arquitectura con carácter:** vigas de madera vistas en el techo, cornisa de madera, zócalo con paneles hundidos (`InstancedMesh`), pilastras en esquinas, portal enmarcado en la puerta y ventana profunda con cortinas esculpidas.
+- **Estaciones reconocibles:**
+  - *Tienda Taller*: quiosco con toldo a rayas, bombillas cálidas, vitrina con marco de latón y terminal POS.
+  - *Mesa de Montaje*: banco de taller con tapete verde cuadriculado, cajas organizadoras, flexo y pórtico de cartel.
+  - *Caja de Piezas*: baúl biselado con esquinas amarillas, borde de madera abierto y tapa con studs.
+- **Herramienta en primera persona:** cubo rojo `LatheGeometry` con pared gruesa, banda amarilla, asa metálica abatida y empuñadura de madera.
 
-## Arquitectura
-Friso azul cielo + listones blancos, pared superior crema con rodillo vertical, rodapié/moldura/cornisa crema, pilastras en esquinas, suelo de tablones (8 filas, juntas alternas, 512 px PC / 128 móvil).
-
-## Reglas de optimización
-1. Texturas procedurales ≤ 512 px (128 en móvil); máx. 1 textura por tipo de material.
-2. Reutilizar geometrías (caché por dimensiones) y materiales.
-3. Detalles repetidos instanciados; piezas LEGO siempre instanciadas.
-4. Sin geometría nueva en el bucle de juego.
-5. Medir `renderer.info` con `node scripts/visual_capture.mjs <etiqueta>` antes/después de cada zona.
-
-## Principios
-Reconocible > detallado · coherencia entre zonas · calidez y profundidad (ni blanco quemado ni gris) · las piezas LEGO son siempre lo más legible de la escena.
+## 5. Reglas de optimización (PC y móvil)
+1. Piezas LEGO siempre en `InstancedMesh` por chunks (sin aumentar draw calls por pieza).
+2. Elementos repetidos (paneles de zócalo, libros, banderines, studs, bombillas) en `InstancedMesh`.
+3. Texturas procedurales ligeras (`64–128 px` en móvil, `128–512 px` en PC) y cacheadas.
+4. Validación obligatoria con `node scripts/visual_capture.mjs <etiqueta>` antes y después de cada zona.

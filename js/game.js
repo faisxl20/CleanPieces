@@ -50,7 +50,7 @@ import { ModalEscapeController } from './escape-controller.js?v=20261220a';
 import { MobileControls } from './mobile-controls.js';
 import { MobileViewportManager } from './fullscreen.js?v=20261219f';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
-import { World } from './world.js?v=20261220c';
+import { World } from './world.js?v=20261220d';
 
 const NUM_FMT = new Intl.NumberFormat('es-ES');
 
