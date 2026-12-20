@@ -45,8 +45,8 @@ import {
 } from './missions.js';
 import { getCollectionSummary, FigureViewer3D } from './collections.js';
 import { AutomationSystem } from './automation.js';
-import { NotificationManager } from './notifications.js';
-import { ModalEscapeController } from './escape-controller.js';
+import { NotificationManager } from './notifications.js?v=20261220a';
+import { ModalEscapeController } from './escape-controller.js?v=20261220a';
 import { MobileControls } from './mobile-controls.js';
 import { MobileViewportManager } from './fullscreen.js?v=20261219f';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
@@ -251,6 +251,7 @@ class LegoCleanGame {
     this.keys = {};
     this.mouseDown = false;
     this.pointerLocked = false;
+    this._intentionalPointerUnlock = false;
     this.pickupCooldown = 0;
     this.autoMagnetCooldown = 0;
     this.passiveCartCooldown = 0;
@@ -626,6 +627,10 @@ class LegoCleanGame {
       document.addEventListener('pointerlockchange', () => {
         const wasLocked = this.pointerLocked;
         this.pointerLocked = document.pointerLockElement === this.canvas;
+        if (this._intentionalPointerUnlock) {
+          this._intentionalPointerUnlock = false;
+          return;
+        }
         if (wasLocked && !this.pointerLocked && this.mode === 'playing') {
           this.mouseDown = false;
           this.keys = {};
@@ -746,11 +751,19 @@ class LegoCleanGame {
 
   _requestPointerLockSafe() {
     if (this.isMobile || !this.canvas || typeof this.canvas.requestPointerLock !== 'function') return;
+    this._intentionalPointerUnlock = false;
     try {
       const res = this.canvas.requestPointerLock();
       if (res && typeof res.catch === 'function') res.catch(() => {});
     } catch {
       // Algunos navegadores bloquean requestPointerLock justo tras Escape; el siguiente click lo reactiva.
+    }
+  }
+
+  _exitPointerLockIntentional() {
+    if (document.pointerLockElement) {
+      this._intentionalPointerUnlock = true;
+      document.exitPointerLock();
     }
   }
 
@@ -848,7 +861,7 @@ class LegoCleanGame {
 
   _openAdminModal() {
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
 
     this.el.adminRoomsGrid.innerHTML = '';
@@ -1157,7 +1170,7 @@ class LegoCleanGame {
   _openShop(shopMode) {
     this.shopMode = shopMode;
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
 
     const isQuick = shopMode === 'quick';
@@ -1528,7 +1541,7 @@ class LegoCleanGame {
 
   _openMissionsModal() {
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
     this._renderMissions();
     this.el.missionsModal.classList.remove('hidden');
@@ -1614,7 +1627,7 @@ class LegoCleanGame {
 
   _openCollectionsModal() {
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
 
     if (!this.viewer3D) {
@@ -1674,7 +1687,7 @@ class LegoCleanGame {
 
   _openPrestigeModal() {
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
 
     const gain = calculatePrestigeGain(this.state);
@@ -1730,7 +1743,7 @@ class LegoCleanGame {
 
   _openFigurePicker() {
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
 
     const room = ROOMS[this.state.roomIndex];
@@ -1774,7 +1787,7 @@ class LegoCleanGame {
 
   _openBlessingModal() {
     this.mode = 'modal';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
 
     const choices = rollBlessings();
@@ -1812,7 +1825,7 @@ class LegoCleanGame {
 
   _openVictory() {
     this.mode = 'victory';
-    if (document.pointerLockElement) document.exitPointerLock();
+    this._exitPointerLockIntentional();
     this._hideAllOverlays();
     this.sfx.fanfare();
 
