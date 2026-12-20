@@ -45,7 +45,8 @@ import {
 } from './missions.js';
 import { getCollectionSummary, FigureViewer3D } from './collections.js';
 import { AutomationSystem } from './automation.js';
-import { SpecialRewardNotifier } from './notifications.js';
+import { NotificationManager } from './notifications.js';
+import { ModalEscapeController } from './escape-controller.js';
 import { MobileControls } from './mobile-controls.js';
 import { MobileViewportManager } from './fullscreen.js?v=20261219f';
 import { getActivePlatform, setSavedPlatformPref } from './platform.js';
@@ -229,7 +230,23 @@ class LegoCleanGame {
     };
 
     this.mode = 'title';
-    this.specialNotifier = new SpecialRewardNotifier(this.el.specialToasts);
+    this.notifications = new NotificationManager(this.el.toasts, this.el.specialToasts);
+    this.specialNotifier = this.notifications.special;
+    this.escapeCtrl = new ModalEscapeController({
+      getMode: () => this.mode,
+      getActiveOverlay: () => this._getActiveOverlay(),
+      closeOverlay: (overlayId) => {
+        if (overlayId === 'ios-guide') {
+          const iosModal = document.getElementById('modal-ios-guide');
+          if (iosModal) iosModal.classList.add('hidden');
+          return;
+        }
+        // Al cerrar con Escape nunca solicitamos Pointer Lock en el mismo evento keydown,
+        // evitando que el navegador lo cancele de inmediato y abra el menú de pausa.
+        this.resumePlay({ requestLock: false });
+      },
+      openPause: () => this._openPause(),
+    });
     this.specialSoundCooldown = 0;
     this.keys = {};
     this.mouseDown = false;
@@ -607,18 +624,19 @@ class LegoCleanGame {
 
     if (!this.isMobile) {
       document.addEventListener('pointerlockchange', () => {
+        const wasLocked = this.pointerLocked;
         this.pointerLocked = document.pointerLockElement === this.canvas;
-        if (!this.pointerLocked && this.mode === 'playing') {
+        if (wasLocked && !this.pointerLocked && this.mode === 'playing') {
           this.mouseDown = false;
           this.keys = {};
-          this._openPause();
+          this.escapeCtrl.handlePointerLockLost(wasLocked, this.pointerLocked);
         }
       });
 
       this.canvas.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return;
         if (this.mode === 'playing') {
-          if (!this.pointerLocked) this.canvas.requestPointerLock();
+          if (!this.pointerLocked) this._requestPointerLockSafe();
           else this.mouseDown = true;
         }
       });
@@ -637,8 +655,13 @@ class LegoCleanGame {
     window.addEventListener('keydown', (e) => {
       const code = e.code;
 
+      if (code === 'Escape') {
+        this.escapeCtrl.handleEscapeKey(e);
+        return;
+      }
+
       if (this.mode === 'playing' || this.mode === 'modal' || this.mode === 'pause') {
-        if (code === 'F2') {
+        if (code === 'F2' && !e.repeat) {
           e.preventDefault();
           if (!this.el.adminModal.classList.contains('hidden')) this.resumePlay();
           else this._openAdminModal();
@@ -649,30 +672,27 @@ class LegoCleanGame {
       this.keys[code] = true;
 
       if (this.mode === 'playing') {
-        if (code === 'KeyB') {
+        if (code === 'KeyB' && !e.repeat) {
           e.preventDefault();
           this._openShop('quick');
-        } else if (code === 'KeyM') {
+        } else if (code === 'KeyM' && !e.repeat) {
           e.preventDefault();
           this._openMissionsModal();
-        } else if (code === 'KeyC') {
+        } else if (code === 'KeyC' && !e.repeat) {
           e.preventDefault();
           this._openCollectionsModal();
         } else if (code === 'KeyE' && !e.repeat) {
           e.preventDefault();
           this._handleInteractTap();
-        } else if (code >= 'Digit1' && code <= 'Digit7') {
+        } else if (code >= 'Digit1' && code <= 'Digit7' && !e.repeat) {
           const idx = parseInt(code.slice(-1), 10) - 1;
           const tool = TOOLS[idx];
           if (tool && this.state.ownedTools[tool.id]) {
             this._equipTool(tool.id);
           }
         }
-      } else if (this.mode === 'modal' && (code === 'Escape' || code === 'KeyB' || code === 'KeyM' || code === 'KeyC')) {
+      } else if (this.mode === 'modal' && !e.repeat && (code === 'KeyB' || code === 'KeyM' || code === 'KeyC')) {
         if (!this.el.blessingModal.classList.contains('hidden')) return;
-        e.preventDefault();
-        this.resumePlay();
-      } else if (this.mode === 'pause' && code === 'Escape') {
         e.preventDefault();
         this.resumePlay();
       }
@@ -705,9 +725,33 @@ class LegoCleanGame {
     this._hideAllOverlays();
     this.el.hud.classList.remove('hidden');
     this._loadRoom(0, false, false);
-    this.specialNotifier.clear();
+    this.notifications.clear();
     this._persistSave();
     this.resumePlay();
+  }
+
+  _getActiveOverlay() {
+    const iosModal = document.getElementById('modal-ios-guide');
+    if (iosModal && !iosModal.classList.contains('hidden')) return { id: 'ios-guide', dismissible: true };
+    if (!this.el.blessingModal.classList.contains('hidden')) return { id: 'blessing', dismissible: false };
+    if (!this.el.adminModal.classList.contains('hidden')) return { id: 'admin', dismissible: true };
+    if (!this.el.prestigeModal.classList.contains('hidden')) return { id: 'prestige', dismissible: true };
+    if (!this.el.figureModal.classList.contains('hidden')) return { id: 'figure', dismissible: true };
+    if (!this.el.collectionsModal.classList.contains('hidden')) return { id: 'collections', dismissible: true };
+    if (!this.el.missionsModal.classList.contains('hidden')) return { id: 'missions', dismissible: true };
+    if (!this.el.shopModal.classList.contains('hidden')) return { id: 'shop', dismissible: true };
+    if (!this.el.pauseModal.classList.contains('hidden')) return { id: 'pause', dismissible: true };
+    return null;
+  }
+
+  _requestPointerLockSafe() {
+    if (this.isMobile || !this.canvas || typeof this.canvas.requestPointerLock !== 'function') return;
+    try {
+      const res = this.canvas.requestPointerLock();
+      if (res && typeof res.catch === 'function') res.catch(() => {});
+    } catch {
+      // Algunos navegadores bloquean requestPointerLock justo tras Escape; el siguiente click lo reactiva.
+    }
   }
 
   _hideAllOverlays() {
@@ -721,13 +765,15 @@ class LegoCleanGame {
     this.el.figureModal.classList.add('hidden');
     this.el.blessingModal.classList.add('hidden');
     this.el.adminModal.classList.add('hidden');
+    const iosModal = document.getElementById('modal-ios-guide');
+    if (iosModal) iosModal.classList.add('hidden');
     if (this.mobileControls) this.mobileControls.setEnabled(false);
     if (this.viewer3D) this.viewer3D.stop();
   }
 
   _loadRoom(index, enteredFromDoor = false, restoreProgress = false) {
     this.state.roomIndex = index;
-    this.specialNotifier.clear();
+    this.notifications.clear();
     this.state.maxRoomUnlocked = Math.max(this.state.maxRoomUnlocked || 0, index);
     if (!restoreProgress) this.state.activeFigure = null;
     this.state.roomUnlockedAnnounced = false;
@@ -779,15 +825,15 @@ class LegoCleanGame {
     }, 130);
   }
 
-  resumePlay() {
+  resumePlay({ requestLock = true } = {}) {
     this._hideAllOverlays();
     this.mode = 'playing';
     this.keys = {};
     this.mouseDown = false;
     if (this.isMobile) {
       if (this.mobileControls) this.mobileControls.setEnabled(true);
-    } else {
-      this.canvas.requestPointerLock();
+    } else if (requestLock) {
+      this._requestPointerLockSafe();
     }
     this._updateHUD();
   }
@@ -982,7 +1028,13 @@ class LegoCleanGame {
       this.state.carried = 0;
       this._addMoney(payout);
       this.sfx.cash();
-      this._toast(`+${this._fmtMoney(payout)} (${qty.toLocaleString('es-ES')} piezas en caja)`, 'good');
+      this._toast(`+${this._fmtMoney(payout)} (${qty.toLocaleString('es-ES')} piezas en caja)`, 'good', {
+        groupKey: 'box-deposit',
+        count: qty,
+        amount: payout,
+        format: (totalPieces, totalCash) =>
+          `+${this._fmtMoney(totalCash)} (${totalPieces.toLocaleString('es-ES')} piezas en caja)`,
+      });
       this._updateHUD();
     } else if (type === 'table') {
       if (!this.state.activeFigure) {
@@ -1957,16 +2009,8 @@ class LegoCleanGame {
     if (this.mobileControls) this.mobileControls.setInteractState(true, mobileLabel, highlight);
   }
 
-  _toast(msg, tone = '') {
-    // Limitar avisos generales prioritarios a máximo 3 líneas simultáneas
-    while (this.el.toasts.children.length >= 3) {
-      this.el.toasts.firstElementChild.remove();
-    }
-    const div = document.createElement('div');
-    div.className = `toast${tone ? ' ' + tone : ''}`;
-    div.textContent = msg;
-    this.el.toasts.appendChild(div);
-    setTimeout(() => div.remove(), 2700);
+  _toast(msg, tone = '', opts = {}) {
+    this.notifications.push(msg, tone, opts);
   }
 
   _fmtMoney(val) {
@@ -2012,10 +2056,13 @@ class LegoCleanGame {
       return;
     }
 
+    if (this.notifications) {
+      this.notifications.update(now);
+    }
+
     if (this.mode === 'playing') {
       this.state.playTimeSeconds = (this.state.playTimeSeconds || 0) + dt;
       this.specialSoundCooldown = Math.max(0, this.specialSoundCooldown - dt);
-      this.specialNotifier.update(now);
       if ((this.state.feverTimer || 0) > 0) {
         this.state.feverTimer = Math.max(0, this.state.feverTimer - dt);
       }

@@ -337,13 +337,22 @@ body.mobile-mode.pwa-standalone .rotate-overlay {
   font-size: 11.5px;
 }
 
-.mobile-hud .toast-stack {
-  top: max(46px, calc(env(safe-area-inset-top) + 42px));
+.mobile-hud .notif-rail {
+  top: max(84px, calc(env(safe-area-inset-top) + 78px));
+  left: max(10px, env(safe-area-inset-left));
+  transform: none;
+  max-width: min(230px, 44vw);
+  gap: 4px;
 }
 
-.mobile-mode .special-toast-stack {
-  top: max(84px, calc(env(safe-area-inset-top) + 78px));
-  right: max(10px, env(safe-area-inset-right));
+.mobile-hud .toast {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.mobile-hud .sp-toast {
+  padding: 4px 8px;
+  font-size: 10.5px;
 }
 
 /* === CONTROLES TÁCTILES MULTITOUCH ERGONÓMICOS === */

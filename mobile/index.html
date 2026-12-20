@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../style.css?v=20261219g" />
-  <link rel="stylesheet" href="../mobile.css?v=20261219g" />
+  <link rel="stylesheet" href="../style.css?v=20261219h" />
+  <link rel="stylesheet" href="../mobile.css?v=20261219h" />
   <script type="importmap">
     {
       "imports": {
@@ -132,8 +132,10 @@
       </div>
     </div>
 
-    <div class="toast-stack" id="toast-stack"></div>
-    <div class="special-toast-stack" id="special-toast-stack"></div>
+    <div class="notif-rail" id="notif-rail" aria-live="polite">
+      <div class="special-toast-stack" id="special-toast-stack"></div>
+      <div class="toast-stack" id="toast-stack"></div>
+    </div>
     <pre class="perf-overlay hidden" id="perf-overlay"></pre>
 
     <!-- Indicador de capacidad trasladado a la esquina inferior derecha (sobre los botones de acción) -->
@@ -471,6 +473,6 @@
 
   <div id="step-fade" class="step-fade"></div>
 
-  <script type="module" src="../js/game.js?v=20261219f"></script>
+  <script type="module" src="../js/game.js?v=20261219h"></script>
 </body>
 </html>
