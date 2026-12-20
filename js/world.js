@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LEGO_PALETTE, SPECIAL_BRICKS, generateFigureBlueprint } from './data.js';
 import { buildNewZoneArchitecture } from './zones.js';
+import { MaterialLibrary, TOY_PALETTE, roundedBoxGeometry, createBucketGeometries } from './materials.js?v=20261220c';
 
 function mergeGeometries(geos) {
   let totalVerts = 0;
@@ -221,6 +222,8 @@ export class World {
     // Cachés reutilizables de materiales y texturas (deben inicializarse antes de _buildFirstPersonTools)
     this._matCache = new Map();
     this._grainTexCache = new Map();
+    // Biblioteca PBR compartida (materials.js): sus materiales/texturas viven en las mismas cachés
+    this.mats = new MaterialLibrary({ isMobile: this.isMobile, matCache: this._matCache, texCache: this._grainTexCache });
     this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
     this._vOffset = new THREE.Vector3(0, -0.3, 0);
 
@@ -236,7 +239,7 @@ export class World {
 
     // Geometrías y materiales compartidos (plástico ABS con brillo y reflejo de entorno)
     this.brickGeo = this.isMobile ? createMobileLegoBrickGeometry() : createOptimizedLegoBrickGeometry();
-    this.brickMat = new THREE.MeshStandardMaterial({ roughness: 0.22, metalness: 0.04, envMapIntensity: this.isMobile ? 0.55 : 0.85 });
+    this.brickMat = this.mats.brickPlastic();
     this.voxelGeo = createVoxelBrickGeometry();
     this.voxelMat = new THREE.MeshStandardMaterial({ roughness: 0.2, metalness: 0.05, envMapIntensity: this.isMobile ? 0.6 : 0.9 });
 
@@ -517,21 +520,8 @@ export class World {
     mano.add(sleeve, cuff, wrist, palm, claw, tipL, tipR);
     this.toolModels.mano = mano;
 
-    // 2. Cubo rojo plástico con aro superior suave
-    const cubo = new THREE.Group();
-    const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.26, 18, 1, true), this._mat(0xd92323, 0.24, 0.04, { side: THREE.DoubleSide }));
-    bucket.position.set(0.34, -0.34, -0.56);
-    bucket.rotation.x = 0.28;
-    const base = new THREE.Mesh(new THREE.CircleGeometry(0.13, 18), this._mat(0xa61717, 0.3));
-    base.rotation.x = -Math.PI / 2;
-    base.position.set(0, -0.13, 0);
-    bucket.add(base);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.014, 10, 20), this._mat(0xf2f0eb, 0.26));
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = 0.13;
-    bucket.add(rim);
-    cubo.add(bucket);
-    this.toolModels.cubo = cubo;
+    // 2. Cubo rojo: recipiente con pared gruesa, borde redondeado y plástico lacado (materials.js)
+    this.toolModels.cubo = this._buildBucketModel();
 
     // 3. Escoba y recogedor
     const escoba = new THREE.Group();
@@ -741,13 +731,18 @@ export class World {
     };
 
     // Iluminación optimizada (0 PointLights pesados sobre miles de ladrillos)
-    const hemi = new THREE.HemisphereLight(roomData.ambient, 0x7a7062, roomData.openSky ? 1.05 : 0.9);
+    const isZ1 = roomData.id === 'habitacion';
+    const hemi = new THREE.HemisphereLight(roomData.ambient, isZ1 ? 0xb89a78 : 0x7a7062, roomData.openSky ? 1.05 : 0.9);
     this.roomGroup.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfffaf0, roomData.sunIntensity);
-    sun.position.set(hw * 0.58, H + 4.5, hd * 0.42);
+    const sun = new THREE.DirectionalLight(isZ1 ? 0xffefd0 : 0xfffaf0, roomData.sunIntensity);
+    // Zona 01: el sol entra por la ventana (pared -X) para que luz y sombras sean coherentes
+    if (isZ1) sun.position.set(-hw * 0.85, H + 3.4, -1.4);
+    else sun.position.set(hw * 0.58, H + 4.5, hd * 0.42);
     sun.castShadow = this.quality !== 'low';
-    sun.shadow.mapSize.set(1024, 1024);
+    const shadowRes = isZ1 && !this.isMobile ? 2048 : 1024;
+    sun.shadow.mapSize.set(shadowRes, shadowRes);
+    if (isZ1) sun.shadow.normalBias = 0.02;
     sun.shadow.bias = -0.0004;
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 65;
@@ -772,7 +767,7 @@ export class World {
       metalness: 0.04,
       envMapIntensity: floorMode === 'tile' ? 1.1 : 0.65,
     });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), isZ1 ? this.mats.floorPlanks(roomData.floorColor, W, D) : floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.roomGroup.add(floor);
@@ -783,7 +778,7 @@ export class World {
         roomData.id === 'fabrica' || roomData.id === 'megafabrica' ? 0x5c6470 :
         roomData.id === 'almacen' ? 0xcfd6de :
         roomData.id === 'reciclaje' ? 0xdbeee4 : 0xf8f5ee;
-      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), this._mat(ceilColor, 0.9));
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), isZ1 ? this.mats.ceiling(ceilColor) : this._mat(ceilColor, 0.9));
       ceil.rotation.x = Math.PI / 2;
       ceil.position.y = H;
       this.roomGroup.add(ceil);
@@ -805,6 +800,7 @@ export class World {
     };
     const shopZ = shopZByRoom[roomData.id] !== undefined ? shopZByRoom[roomData.id] : 0.6;
     this._buildRealisticShopCounter(-hw + 1.45, shopZ);
+    if (isZ1) this._decorateZone1Shop(-hw + 1.45, shopZ);
 
     // Mobiliario y arquitectura de la sala
     this._buildRoomArchitectureAndFurniture(roomData);
@@ -833,8 +829,9 @@ export class World {
     const hd = D / 2;
     const wallTex = this._getGrainTex(wallColor, 'plaster');
     wallTex.repeat.set(4, 2);
-    const upperMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.86, envMapIntensity: 0.4 });
-    const lowerMat = this._mat(lowerWallColor, 0.82);
+    const isZ1 = roomData.id === 'habitacion';
+    const upperMat = isZ1 ? this.mats.wallPaint(wallColor, 4, 2) : new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.86, envMapIntensity: 0.4 });
+    const lowerMat = isZ1 ? this.mats.wallPaint(TOY_PALETTE.sky, 4, 1) : this._mat(lowerWallColor, 0.82);
     const trimMat = this._mat(roomData.id === 'fabrica' ? 0x3a404a : 0xfaf7f0, 0.5);
     const railH = 1.12;
 
@@ -857,6 +854,7 @@ export class World {
       crown.position.set(0, H - 0.05, 0.02);
 
       g.add(low, hi, baseTrim, midRail, crown);
+      if (isZ1) this._addZone1WallBattens(g, len, railH);
       this.roomGroup.add(g);
     };
 
@@ -867,6 +865,7 @@ export class World {
     const sideLen = (W - doorW) / 2;
     addSolidWall(sideLen, -hw + sideLen / 2, -hd, 0);
     addSolidWall(sideLen, hw - sideLen / 2, -hd, 0);
+    if (isZ1) this._addZone1CornerPosts(hw, hd, H, trimMat);
 
     const lintelH = H - doorH;
     if (lintelH > 0.05) {
@@ -1237,96 +1236,255 @@ export class World {
     this._addCollider(x, z, 0.62, 0.62);
   }
 
+  // ---------------------------------------------------------------------------
+  // ZONA 01 — "Toy Factory Premium": mobiliario, tienda y herramienta rediseñados
+  // ---------------------------------------------------------------------------
+  _buildBucketModel() {
+    const cubo = new THREE.Group();
+    const geo = createBucketGeometries(this.isMobile ? 18 : 28);
+    const M = this.mats;
+    const bucket = new THREE.Group();
+    bucket.add(new THREE.Mesh(geo.outer, M.toolPlastic(TOY_PALETTE.red, 0.2, THREE.DoubleSide)));
+    bucket.add(new THREE.Mesh(geo.inner, M.toolPlastic(TOY_PALETTE.redDeep, 0.32, THREE.DoubleSide)));
+    const rim = new THREE.Mesh(geo.rim, M.toolPlastic(TOY_PALETTE.cream, 0.22));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.14;
+    bucket.add(rim);
+    const band = new THREE.Mesh(geo.band, M.toolPlastic(TOY_PALETTE.redDeep, 0.3));
+    band.rotation.x = Math.PI / 2;
+    band.position.y = -0.02;
+    bucket.add(band);
+    // Asas laterales: dos remaches metálicos donde engancharía el asa
+    for (const sx of [-1, 1]) {
+      const lug = new THREE.Mesh(geo.lug, M.toolPlastic(TOY_PALETTE.cream, 0.3));
+      lug.rotation.z = Math.PI / 2;
+      lug.position.set(sx * 0.172, 0.1, 0);
+      bucket.add(lug);
+    }
+    bucket.position.set(0.36, -0.365, -0.6);
+    bucket.rotation.x = 0.3;
+    bucket.scale.setScalar(0.9);
+    cubo.add(bucket);
+    return cubo;
+  }
+
+  _addZone1WallBattens(group, len, railH) {
+    const count = Math.max(1, Math.round(len / 1.3));
+    const geo = roundedBoxGeometry(0.07, railH - 0.3, 0.025, 0.008, 1);
+    const inst = new THREE.InstancedMesh(geo, this._mat(0xfaf7f0, 0.5), count);
+    for (let i = 0; i < count; i++) {
+      this._dummy.position.set(-len / 2 + ((i + 0.5) * len) / count, 0.14 + (railH - 0.3) / 2 + 0.02, 0.03);
+      this._dummy.rotation.set(0, 0, 0);
+      this._dummy.scale.set(1, 1, 1);
+      this._dummy.updateMatrix();
+      inst.setMatrixAt(i, this._dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  }
+
+  _addZone1CornerPosts(hw, hd, H, mat) {
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, H, 0.14), mat, 4);
+    let i = 0;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        this._dummy.position.set(sx * (hw - 0.07), H / 2, sz * (hd - 0.07));
+        this._dummy.rotation.set(0, 0, 0);
+        this._dummy.scale.set(1, 1, 1);
+        this._dummy.updateMatrix();
+        inst.setMatrixAt(i++, this._dummy.matrix);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    this.roomGroup.add(inst);
+  }
+
+  _decorateZone1Shop(x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = Math.PI / 2;
+    const M = this.mats;
+    // Lamas verticales cremas en el frente del mostrador (1 draw call)
+    const slatGeo = roundedBoxGeometry(0.09, 0.66, 0.03, 0.01, 1);
+    const slats = new THREE.InstancedMesh(slatGeo, M.wood(TOY_PALETTE.woodLight, 0.55), 7);
+    for (let i = 0; i < 7; i++) {
+      this._dummy.position.set(-0.9 + i * 0.3, 0.53, 0.475);
+      this._dummy.rotation.set(0, 0, 0);
+      this._dummy.scale.set(1, 1, 1);
+      this._dummy.updateMatrix();
+      slats.setMatrixAt(i, this._dummy.matrix);
+    }
+    slats.instanceMatrix.needsUpdate = true;
+    g.add(slats);
+    // Guirnalda de bombillas cálidas sobre el mostrador (1 draw call + cable)
+    this._addPart(new THREE.BoxGeometry(2.1, 0.012, 0.012), M.rubber(0x1c1f26), 0, 1.5, 0.42, 0, 0, 0, g, false);
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.04, 8, 6), M.emissive(0xfff0c0, 1.1, 0xffd77a), 8);
+    for (let i = 0; i < 8; i++) {
+      this._dummy.position.set(-0.98 + i * 0.28, 1.46 + Math.sin((i / 7) * Math.PI) * 0.03, 0.42);
+      this._dummy.rotation.set(0, 0, 0);
+      this._dummy.scale.set(1, 1, 1);
+      this._dummy.updateMatrix();
+      bulbs.setMatrixAt(i, this._dummy.matrix);
+    }
+    bulbs.instanceMatrix.needsUpdate = true;
+    g.add(bulbs);
+    // Pie de madera
+    this._addPart(roundedBoxGeometry(2.2, 0.08, 0.98, 0.02), M.wood(TOY_PALETTE.woodDark, 0.6), 0, 0.04, 0, 0, 0, 0, g);
+    this.roomGroup.add(g);
+  }
+
+  _buildZone1Furniture(roomData) {
+    const hw = roomData.width / 2;
+    const hd = roomData.depth / 2;
+    const H = roomData.height;
+    const M = this.mats;
+    const RB = roundedBoxGeometry;
+    const P = TOY_PALETTE;
+    const woodBed = M.wood(P.woodMid, 0.58);
+    const woodLight = M.wood(P.woodLight, 0.54);
+    const woodDark = M.wood(P.woodDark, 0.62);
+    const brass = M.paintedMetal(P.brass, 0.3);
+    const graphite = M.paintedMetal(P.graphite, 0.4);
+
+    // Ventana con luz natural, cuadros y lámpara colgante
+    this._addWindow(-hw, 2.05, -2.5, 2.2, 1.45, Math.PI / 2, true);
+    this._addFramedArt(hw, 2.15, -2.6, 0.95, 1.2, -Math.PI / 2, 0x1b5fd1);
+    this._addFramedArt(hw, 2.15, -0.9, 0.95, 1.2, -Math.PI / 2, 0xd92323);
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.5), M.windowLightPatch(this.isMobile ? 0.16 : 0.2));
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(-hw + 2.2, 0.016, -2.3);
+    this.roomGroup.add(patch);
+
+    const lampY = H - 0.55;
+    this._addPart(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), M.rubber(0x1c1f26), 0, H - 0.25, -0.5, 0, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12), graphite, 0, H - 0.015, -0.5, 0, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.CylinderGeometry(0.2, 0.44, 0.26, 20, 1, true), M.toolPlastic(0xf4ead2, 0.5, THREE.DoubleSide), 0, lampY, -0.5, 0, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.SphereGeometry(0.1, 12, 10), M.emissive(0xfff4d6, 1.2, 0xffe4a3), 0, lampY - 0.08, -0.5, 0, 0, 0, this.roomGroup, false);
+
+    // --- Cama ---
+    const bx = -hw + 1.45;
+    const bz = -hd + 2.1;
+    this._addContactShadow(bx, bz, 2.35, 3.25);
+    for (const lx of [-0.98, 0.98]) {
+      for (const lz of [-1.4, 1.4]) this._addPart(RB(0.13, 0.17, 0.13, 0.025), woodDark, bx + lx, 0.085, bz + lz);
+    }
+    this._addPart(RB(2.15, 0.3, 3.05, 0.04), woodBed, bx, 0.31, bz);
+    this._addPart(RB(2.22, 1.15, 0.14, 0.04), woodBed, bx, 0.58, bz - 1.52);
+    this._addPart(RB(1.75, 0.55, 0.04, 0.02), woodLight, bx, 0.78, bz - 1.44);
+    for (const sx of [-1, 1]) this._addPart(RB(0.15, 1.22, 0.16, 0.035), woodDark, bx + sx * 1.06, 0.61, bz - 1.52);
+    this._addPart(RB(2.2, 0.6, 0.12, 0.035), woodBed, bx, 0.33, bz + 1.52);
+    this._addPart(RB(2.02, 0.28, 2.86, 0.09), M.fabric(P.warmWhite, 0.88), bx, 0.6, bz);
+    this._addPart(RB(2.1, 0.2, 2.1, 0.08), M.fabric(P.blue, 0.85), bx, 0.74, bz + 0.38);
+    this._addPart(RB(2.12, 0.11, 0.5, 0.045), M.fabric(P.red, 0.85), bx, 0.78, bz - 0.52);
+    for (const px of [-0.48, 0.48]) {
+      this._addPart(RB(0.84, 0.2, 0.46, 0.09), M.fabric(0xffffff, 0.9), bx + px, 0.82, bz - 1.12, 0.14, 0, 0);
+    }
+    this._addPart(RB(0.4, 0.14, 0.4, 0.05), M.fabric(P.yellow, 0.85), bx + 0.05, 0.92, bz - 0.8, 0, 0.5, 0);
+    this._addCollider(bx, bz, 2.25, 3.16);
+
+    // --- Mesilla ---
+    const nx = bx + 1.5;
+    const nz = bz - 1.12;
+    this._addContactShadow(nx, nz, 0.75, 0.7);
+    this._addPart(RB(0.62, 0.5, 0.56, 0.035), woodBed, nx, 0.33, nz);
+    for (const lx of [-0.26, 0.26]) {
+      for (const lz of [-0.22, 0.22]) this._addPart(RB(0.06, 0.1, 0.06, 0.015), woodDark, nx + lx, 0.05, nz + lz);
+    }
+    this._addPart(RB(0.52, 0.34, 0.02, 0.012), woodLight, nx, 0.34, nz + 0.285);
+    this._addPart(new THREE.SphereGeometry(0.025, 8, 6), brass, nx, 0.36, nz + 0.31, 0, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.CylinderGeometry(0.09, 0.1, 0.03, 12), graphite, nx, 0.595, nz);
+    this._addPart(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 6), graphite, nx, 0.7, nz);
+    this._addPart(new THREE.CylinderGeometry(0.1, 0.18, 0.2, 14, 1, true), M.toolPlastic(0xfff1c9, 0.5, THREE.DoubleSide), nx, 0.9, nz, 0, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.SphereGeometry(0.06, 10, 8), M.emissive(0xfff1c9, 1.1, 0xffd57a), nx, 0.88, nz, 0, 0, 0, this.roomGroup, false);
+    this._addCollider(nx, nz, 0.68, 0.62);
+
+    // --- Escritorio ---
+    const dx = hw - 0.85;
+    const dz = -hd + 2.2;
+    this._addContactShadow(dx, dz, 1.3, 2.2);
+    this._addPart(RB(1.1, 0.07, 2.0, 0.025), woodLight, dx, 0.79, dz);
+    this._addPart(RB(1.0, 0.72, 0.5, 0.025), woodBed, dx, 0.39, dz + 0.72);
+    for (const dy of [0.2, 0.4, 0.6]) {
+      this._addPart(RB(0.02, 0.17, 0.4, 0.008), woodLight, dx - 0.505, dy, dz + 0.72, 0, 0, 0, this.roomGroup, false);
+      this._addPart(new THREE.SphereGeometry(0.02, 8, 6), brass, dx - 0.525, dy, dz + 0.72, 0, 0, 0, this.roomGroup, false);
+    }
+    for (const lx of [-0.47, 0.47]) this._addPart(RB(0.07, 0.76, 0.07, 0.015), graphite, dx + lx, 0.38, dz - 0.92);
+    // Monitor con peana, bisel y pantalla
+    this._addPart(RB(0.26, 0.025, 0.32, 0.01), graphite, dx + 0.24, 0.84, dz - 0.15);
+    this._addPart(RB(0.04, 0.22, 0.05, 0.01), graphite, dx + 0.3, 0.96, dz - 0.15);
+    this._addPart(RB(0.05, 0.46, 0.78, 0.02), M.toolPlastic(0x1e2229, 0.3), dx + 0.26, 1.2, dz - 0.15);
+    this._addPart(new THREE.PlaneGeometry(0.7, 0.4), M.emissive(0x38bdf8, 0.55, 0x0284c7), dx + 0.23, 1.2, dz - 0.15, 0, -Math.PI / 2, 0, this.roomGroup, false);
+    // Teclado, ratón, taza y bloques de juguete
+    this._addPart(RB(0.16, 0.025, 0.44, 0.01), M.toolPlastic(0x2b313c, 0.4), dx - 0.12, 0.84, dz - 0.15);
+    this._addPart(RB(0.06, 0.03, 0.09, 0.015), M.toolPlastic(0x2b313c, 0.4), dx - 0.12, 0.845, dz + 0.22);
+    this._addPart(new THREE.CylinderGeometry(0.04, 0.035, 0.09, 12), M.toolPlastic(P.cream, 0.3), dx - 0.1, 0.865, dz + 0.58);
+    this._addPart(RB(0.1, 0.06, 0.1, 0.01), M.toolPlastic(P.yellow, 0.28), dx - 0.2, 0.845, dz - 0.7, 0, 0.3, 0);
+    this._addPart(RB(0.1, 0.06, 0.1, 0.01), M.toolPlastic(P.red, 0.28), dx - 0.2, 0.905, dz - 0.7, 0, 0.1, 0);
+    this._addCollider(dx, dz, 1.2, 2.08);
+
+    // --- Silla de escritorio con base de estrella y ruedas ---
+    const cx = dx - 0.95;
+    const cz = dz - 0.15;
+    this._addContactShadow(cx, cz, 0.72, 0.72);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      this._addPart(RB(0.28, 0.035, 0.05, 0.01), graphite, cx + Math.cos(a) * 0.14, 0.09, cz + Math.sin(a) * 0.14, 0, -a, 0);
+      this._addPart(new THREE.SphereGeometry(0.03, 8, 6), M.rubber(), cx + Math.cos(a) * 0.27, 0.04, cz + Math.sin(a) * 0.27, 0, 0, 0, this.roomGroup, false);
+    }
+    this._addPart(new THREE.CylinderGeometry(0.04, 0.05, 0.38, 10), M.industrialMetal(P.steel, 0.28), cx, 0.28, cz);
+    this._addPart(RB(0.52, 0.1, 0.52, 0.04), M.fabric(P.red, 0.8), cx, 0.5, cz);
+    this._addPart(RB(0.09, 0.5, 0.48, 0.04), M.fabric(P.red, 0.8), cx - 0.24, 0.8, cz, 0, 0, -0.06);
+    this._addCollider(cx, cz, 0.62, 0.62);
+
+    // --- Estantería: cuerpo, baldas y libros instanciados ---
+    const sx = hw - 0.48;
+    const sz = 0.7;
+    this._addContactShadow(sx, sz, 0.86, 2.05);
+    this._addPart(RB(0.62, 0.35, 1.85, 0.02), woodBed, sx, 0.175, sz);
+    for (const dzz of [-0.46, 0.46]) {
+      this._addPart(RB(0.02, 0.28, 0.84, 0.008), woodLight, sx - 0.315, 0.18, sz + dzz, 0, 0, 0, this.roomGroup, false);
+      this._addPart(new THREE.SphereGeometry(0.02, 8, 6), brass, sx - 0.33, 0.2, sz + dzz * 0.2, 0, 0, 0, this.roomGroup, false);
+    }
+    for (const sdz of [-1, 1]) this._addPart(RB(0.62, 2.15, 0.045, 0.012), woodBed, sx, 1.075, sz + sdz * 0.9);
+    this._addPart(RB(0.64, 0.045, 1.9, 0.015), woodBed, sx, 2.14, sz);
+    this._addPart(RB(0.02, 1.8, 1.8, 0.005), woodDark, sx + 0.3, 1.25, sz, 0, 0, 0, this.roomGroup, false);
+    for (const sy of [0.35, 0.81, 1.27, 1.73]) this._addPart(RB(0.6, 0.035, 1.78, 0.01), woodLight, sx, sy - 0.015, sz);
+    const books = new THREE.InstancedMesh(RB(0.34, 0.28, 0.12, 0.012, 1), this._mat(0xffffff, 0.55), 24);
+    let bi = 0;
+    for (let shelf = 0; shelf < 4; shelf++) {
+      const sy = 0.35 + shelf * 0.46;
+      for (let b = 0; b < 6; b++) {
+        this._dummy.position.set(sx - 0.15, sy + 0.16, sz - 0.65 + b * 0.22);
+        this._dummy.rotation.set(0, 0, 0);
+        this._dummy.scale.set(1, 0.85 + (b % 3) * 0.18, 1);
+        this._dummy.updateMatrix();
+        books.setMatrixAt(bi, this._dummy.matrix);
+        this._col.setHex(LEGO_PALETTE[(b + shelf) % 5]);
+        books.setColorAt(bi, this._col);
+        bi++;
+      }
+    }
+    books.instanceMatrix.needsUpdate = true;
+    if (books.instanceColor) books.instanceColor.needsUpdate = true;
+    books.castShadow = true;
+    this.roomGroup.add(books);
+    this._addCollider(sx, sz, 0.76, 1.92);
+
+    // --- Alfombra tejida con borde ---
+    const rugOuter = M.fabric(0xe7d9be, 0.94);
+    this._addPart(new THREE.PlaneGeometry(4.6, 3.6), rugOuter, -0.1, 0.005, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.PlaneGeometry(4.2, 3.2), M.fabric(P.blue, 0.94), -0.1, 0.007, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.PlaneGeometry(3.7, 2.7), M.fabric(0xf1e6cd, 0.94), -0.1, 0.009, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
+    this._addPart(new THREE.CircleGeometry(0.9, 24), M.fabric(0xd9c89c, 0.94), -0.1, 0.011, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
+  }
+
   _buildRoomArchitectureAndFurniture(roomData) {
     const hw = roomData.width / 2;
     const hd = roomData.depth / 2;
     const H = roomData.height;
 
     if (roomData.id === 'habitacion') {
-      this._addWindow(-hw, 2.05, -2.5, 2.2, 1.45, Math.PI / 2, true);
-      this._addFramedArt(hw, 2.15, -2.6, 0.95, 1.2, -Math.PI / 2, 0x1b5fd1);
-      this._addFramedArt(hw, 2.15, -0.9, 0.95, 1.2, -Math.PI / 2, 0xd92323);
-      this._addPart(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 8), this._mat(0xffffff, 0.4), 0, H - 0.22, -0.5, 0, 0, 0, this.roomGroup, false);
-      this._addPart(new THREE.CylinderGeometry(0.32, 0.44, 0.24, 16), this._mat(0xfff4d6, 0.4, 0, { emissive: 0xffe4a3, emissiveIntensity: 0.55 }), 0, H - 0.52, -0.5, 0, 0, 0, this.roomGroup, false);
-
-      // Cama con textura de tela tejida y sombra de contacto
-      const bx = -hw + 1.45;
-      const bz = -hd + 2.1;
-      this._addContactShadow(bx, bz, 2.35, 3.25);
-      const bedWood = this._mat(0x9d6b41, 0.56);
-      const duvetMat = new THREE.MeshStandardMaterial({ map: createGrainTexture(0x1b5fd1, 'fabric'), roughness: 0.85 });
-      this._addPart(new THREE.BoxGeometry(2.15, 0.28, 3.05), bedWood, bx, 0.28, bz);
-      this._addPart(new THREE.BoxGeometry(2.2, 1.15, 0.14), bedWood, bx, 0.58, bz - 1.52);
-      this._addPart(new THREE.BoxGeometry(2.2, 0.62, 0.12), bedWood, bx, 0.31, bz + 1.52);
-      this._addPart(new THREE.BoxGeometry(2.02, 0.26, 2.86), this._mat(0xfaf8f2, 0.85), bx, 0.54, bz);
-      this._addPart(new THREE.BoxGeometry(2.08, 0.28, 2.12), duvetMat, bx, 0.56, bz + 0.38);
-      this._addPart(new THREE.BoxGeometry(2.08, 0.08, 0.44), this._mat(0xd92323, 0.8), bx, 0.71, bz - 0.52);
-      this._addPart(new THREE.BoxGeometry(0.84, 0.18, 0.46), this._mat(0xffffff, 0.88), bx - 0.48, 0.76, bz - 1.12, 0.16, 0, 0);
-      this._addPart(new THREE.BoxGeometry(0.84, 0.18, 0.46), this._mat(0xffffff, 0.88), bx + 0.48, 0.76, bz - 1.12, 0.16, 0, 0);
-      this._addCollider(bx, bz, 2.25, 3.16);
-
-      // Mesilla
-      const nx = bx + 1.5;
-      const nz = bz - 1.12;
-      this._addContactShadow(nx, nz, 0.75, 0.7);
-      this._addPart(new THREE.BoxGeometry(0.62, 0.58, 0.56), bedWood, nx, 0.29, nz);
-      this._addPart(new THREE.CylinderGeometry(0.06, 0.09, 0.22, 10), this._mat(0x252a33, 0.4), nx, 0.69, nz);
-      this._addPart(new THREE.CylinderGeometry(0.11, 0.18, 0.2, 12), this._mat(0xfff1c9, 0.45, 0, { emissive: 0xffd57a, emissiveIntensity: 0.65 }), nx, 0.88, nz);
-      this._addCollider(nx, nz, 0.68, 0.62);
-
-      // Escritorio + silla
-      const dx = hw - 0.85;
-      const dz = -hd + 2.2;
-      this._addContactShadow(dx, dz, 1.3, 2.2);
-      const deskWood = this._mat(0xd3aa7c, 0.52);
-      this._addPart(new THREE.BoxGeometry(1.1, 0.07, 2.0), deskWood, dx, 0.78, dz);
-      this._addPart(new THREE.BoxGeometry(1.02, 0.76, 0.52), this._mat(0xbe9364, 0.58), dx, 0.38, dz + 0.72);
-      this._addPart(new THREE.BoxGeometry(0.07, 0.76, 0.07), this._mat(0x2a2f38, 0.35, 0.6), dx - 0.46, 0.38, dz - 0.92);
-      this._addPart(new THREE.BoxGeometry(0.07, 0.76, 0.07), this._mat(0x2a2f38, 0.35, 0.6), dx + 0.46, 0.38, dz - 0.92);
-      this._addPart(new THREE.BoxGeometry(0.05, 0.46, 0.76), this._mat(0x1e2229, 0.25), dx + 0.26, 1.15, dz - 0.15);
-      this._addPart(new THREE.PlaneGeometry(0.7, 0.4), this._mat(0x38bdf8, 0.2, 0, { emissive: 0x0284c7, emissiveIntensity: 0.45 }), dx + 0.23, 1.15, dz - 0.15, 0, -Math.PI / 2, 0, this.roomGroup, false);
-      this._addPart(new THREE.BoxGeometry(0.16, 0.03, 0.42), this._mat(0x2b313c, 0.4), dx - 0.12, 0.83, dz - 0.15);
-      this._addCollider(dx, dz, 1.2, 2.08);
-
-      const cx = dx - 0.95;
-      const cz = dz - 0.15;
-      this._addContactShadow(cx, cz, 0.72, 0.72);
-      this._addPart(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 10), this._mat(0x252a33, 0.4), cx, 0.08, cz);
-      this._addPart(new THREE.CylinderGeometry(0.04, 0.04, 0.38, 8), this._mat(0x94a3b8, 0.25, 0.8), cx, 0.28, cz);
-      this._addPart(new THREE.BoxGeometry(0.5, 0.08, 0.5), this._mat(0xd92323, 0.75), cx, 0.49, cz);
-      this._addPart(new THREE.BoxGeometry(0.08, 0.52, 0.48), this._mat(0xd92323, 0.75), cx - 0.22, 0.76, cz);
-      this._addCollider(cx, cz, 0.62, 0.62);
-
-      // Estantería con libros instanciados (1 draw call para todos los libros)
-      const sx = hw - 0.48;
-      const sz = 0.7;
-      this._addContactShadow(sx, sz, 0.86, 2.05);
-      this._addPart(new THREE.BoxGeometry(0.62, 2.15, 1.85), bedWood, sx, 1.075, sz);
-      const books = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.28, 0.12), this._mat(0xffffff, 0.6), 24);
-      let bi = 0;
-      for (let shelf = 0; shelf < 4; shelf++) {
-        const sy = 0.35 + shelf * 0.46;
-        for (let b = 0; b < 6; b++) {
-          this._dummy.position.set(sx - 0.15, sy + 0.16, sz - 0.65 + b * 0.22);
-          this._dummy.rotation.set(0, 0, 0);
-          this._dummy.scale.set(1, 0.85 + (b % 3) * 0.18, 1);
-          this._dummy.updateMatrix();
-          books.setMatrixAt(bi, this._dummy.matrix);
-          this._col.setHex(LEGO_PALETTE[(b + shelf) % 5]);
-          books.setColorAt(bi, this._col);
-          bi++;
-        }
-      }
-      books.instanceMatrix.needsUpdate = true;
-      if (books.instanceColor) books.instanceColor.needsUpdate = true;
-      this.roomGroup.add(books);
-      this._addCollider(sx, sz, 0.76, 1.92);
-
-      // Alfombra tejida
-      const rugMat = new THREE.MeshStandardMaterial({ map: createGrainTexture(0xe7d9be, 'fabric'), roughness: 0.94 });
-      this._addPart(new THREE.PlaneGeometry(4.6, 3.6), rugMat, -0.1, 0.005, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
-      this._addPart(new THREE.PlaneGeometry(4.0, 3.0), this._mat(0x3b82c4, 0.94), -0.1, 0.007, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
-      this._addPart(new THREE.PlaneGeometry(3.5, 2.5), rugMat, -0.1, 0.009, -0.3, -Math.PI / 2, 0, 0, this.roomGroup, false);
+      this._buildZone1Furniture(roomData);
     } else if (roomData.id === 'salon') {
       for (let z = -hd + 2.5; z < hd - 1.5; z += 3.6) {
         this._addPart(new THREE.BoxGeometry(roomData.width, 0.22, 0.24), this._mat(0x6e472b, 0.68), 0, H - 0.11, z, 0, 0, 0, this.roomGroup, false);

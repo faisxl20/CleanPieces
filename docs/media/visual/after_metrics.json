@@ -1,0 +1,45 @@
+{
+  "inicio": {
+    "drawCalls": 193,
+    "triangles": 450488,
+    "geometries": 197,
+    "textures": 22,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "cama": {
+    "drawCalls": 143,
+    "triangles": 426304,
+    "geometries": 200,
+    "textures": 23,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "escritorio": {
+    "drawCalls": 139,
+    "triangles": 410876,
+    "geometries": 203,
+    "textures": 23,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "tienda": {
+    "drawCalls": 111,
+    "triangles": 302358,
+    "geometries": 203,
+    "textures": 23,
+    "visibleBricks": 4800,
+    "totalVisualBricks": 4800,
+    "quality": "high",
+    "qualityMode": "high"
+  },
+  "fps": 144,
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 (0x00002582) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "logs": []
+}
