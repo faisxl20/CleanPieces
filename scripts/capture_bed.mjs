@@ -82,3 +82,4 @@ fs.writeFileSync(path.join(outDir, `bed_${label}_metrics.json`), JSON.stringify(
 console.log(JSON.stringify(metrics, null, 2));
 ws.close(); chrome.kill(); server.close();
 setTimeout(() => process.exit(0), 400);
+
